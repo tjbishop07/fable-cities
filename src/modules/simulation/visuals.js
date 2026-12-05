@@ -23,14 +23,14 @@ import { StandInBuildings } from './standins.js';
 
 const TEX = '/assets/simulation/tex/';
 const SETS = {
-  concrete: { dir: TEX + 'Concrete034/', files: { map: 'Color.jpg', normalMap: 'NormalGL.jpg', roughnessMap: 'Roughness.jpg' } },
+  concrete: { dir: '/assets/shared/concrete/', files: { map: 'albedo.jpg', normalMap: 'normal.jpg', roughnessMap: 'roughness.jpg' } },
   brick: { dir: TEX + 'Bricks051/', files: { map: 'Color.jpg', normalMap: 'NormalGL.jpg', roughnessMap: 'Roughness.jpg' } },
   brick_yellow: { dir: '/assets/shared/bricks_yellow/', files: { map: 'color.jpg', normalMap: 'normal.jpg', roughnessMap: 'roughness.jpg', aoMap: 'ao.jpg' } },
-  steel: { dir: TEX + 'CorrugatedSteel005/', files: { map: 'Color.jpg', normalMap: 'NormalGL.jpg', roughnessMap: 'Roughness.jpg', metalnessMap: 'Metalness.jpg', aoMap: 'AmbientOcclusion.jpg' } },
-  plates: { dir: TEX + 'MetalPlates006/', files: { map: 'Color.jpg', normalMap: 'NormalGL.jpg', roughnessMap: 'Roughness.jpg', metalnessMap: 'Metalness.jpg' } },
+  steel: { dir: '/assets/shared/corrugatedsteel005/', files: { map: 'color.jpg', normalMap: 'normalgl.jpg', roughnessMap: 'roughness.jpg', metalnessMap: 'metalness.jpg', aoMap: 'ambientocclusion.jpg' } },
+  plates: { dir: '/assets/shared/metalplates006/', files: { map: 'color.jpg', normalMap: 'normalgl.jpg', roughnessMap: 'roughness.jpg', metalnessMap: 'metalness.jpg' } },
   gravel: { dir: TEX + 'Gravel022/', files: { map: 'Color.jpg', normalMap: 'NormalGL.jpg', roughnessMap: 'Roughness.jpg', aoMap: 'AmbientOcclusion.jpg' } },
   paving: { dir: TEX + 'PavingStones131/', files: { map: 'Color.jpg', normalMap: 'NormalGL.jpg', roughnessMap: 'Roughness.jpg', aoMap: 'AmbientOcclusion.jpg' } },
-  lawn: { dir: '/assets/shared/Grass004/', files: { map: 'color.jpg', normalMap: 'normal.jpg', roughnessMap: 'roughness.jpg', aoMap: 'ao.jpg' } },
+  lawn: { dir: '/assets/shared/grass/', files: { map: 'albedo.jpg', normalMap: 'normal.jpg', roughnessMap: 'roughness.jpg', aoMap: 'ao.jpg' } },
   asphalt: { dir: '/assets/shared/asphalt_light/', files: { map: 'albedo.jpg', normalMap: 'normal.jpg', roughnessMap: 'roughness.jpg', aoMap: 'ao.jpg' } },
 };
 const NO_SHADOW = new Set(['paving', 'lawn', 'asphalt', 'asphalt_dark', 'court', 'dirt', 'pool', 'mesh', 'paint_white', 'gravel', 'gravel_dark', 'kerb', 'streak', 'membrane']);
@@ -79,8 +79,7 @@ export class ServiceVisuals {
       await Promise.all(Object.entries(SETS).map(async ([key, s]) => {
         const files = {};
         for (const [slot, f] of Object.entries(s.files)) files[slot] = s.dir + f;
-        sets[key] = await assets.loadPBR(files);
-        for (const t of Object.values(sets[key])) t.anisotropy = engine.maxAnisotropy;
+        sets[key] = await assets.loadPBR(files, { anisotropy: engine.maxAnisotropy });
       }));
 
       const reg = (m) => engine.registerMaterial(m);

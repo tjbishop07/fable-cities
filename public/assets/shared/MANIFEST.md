@@ -17,7 +17,6 @@ Two file-naming families exist (legacy sets from earlier modules were kept as-is
 | `asphalt/` | ambientCG Asphalt010 | albedo.jpg | normal.jpg | roughness.jpg | – | displacement.jpg | | roads — dark fresh asphalt |
 | `asphalt_light/` | ambientCG Asphalt031 | albedo.jpg | normal.jpg | roughness.jpg | ao.jpg | displacement.jpg | | roads — worn, lighter asphalt (old streets, parking) |
 | `concrete/` | ambientCG Concrete034 | albedo.jpg | normal.jpg | roughness.jpg | – | displacement.jpg | | curbs, sidewalks, bridge piers, plain facades |
-| `concrete034/` | ambientCG Concrete034 | color.jpg | normalgl.jpg | roughness.jpg | – | – | | (duplicate of `concrete/`, legacy naming) |
 | `concrete_wall_008/` | Poly Haven concrete_wall_008 | Diffuse.jpg | nor_gl.jpg | arm.jpg (G) | arm.jpg (R) | Displacement.jpg | metal=arm B | rough cast-concrete walls, retaining walls, brutalist buildings |
 | `paving_slabs/` | ambientCG PavingStones070 | albedo.jpg | normal.jpg | roughness.jpg | ao.jpg | displacement.jpg | | sidewalks, plazas (large grey slabs) |
 | `paving_cobble/` | ambientCG PavingStones128 | albedo.jpg | normal.jpg | roughness.jpg | ao.jpg | displacement.jpg | | old-town streets, pedestrian zones (cobblestones) |
@@ -34,7 +33,6 @@ Two file-naming families exist (legacy sets from earlier modules were kept as-is
 | `corrugatedsteel005/` | ambientCG CorrugatedSteel005 | color.jpg | normalgl.jpg | roughness.jpg | ambientocclusion.jpg | – | metalness.jpg | industrial roofs, sheds, warehouses |
 | `metalplates006/` | ambientCG MetalPlates006 | color.jpg | normalgl.jpg | roughness.jpg | – | – | metalness.jpg | industrial props, containers, rooftop machinery |
 | `grass/` | ambientCG Grass004 | albedo.jpg | normal.jpg | roughness.jpg | ao.jpg | displacement.jpg | | terrain — lush lawn/park grass |
-| `Grass004/` | ambientCG Grass004 | color.jpg | normal.jpg | roughness.jpg | ao.jpg | – | | (duplicate of `grass/`, legacy naming) |
 | `Grass003/` | ambientCG Grass003 | color.jpg | normal.jpg | roughness.jpg | ao.jpg | – | | terrain — second grass variant (meadow) |
 | `aerial_grass_rock/` | Poly Haven aerial_grass_rock | Diffuse.jpg | nor_gl.jpg | arm.jpg (G) | arm.jpg (R) | Displacement.jpg | | terrain — distant/aerial grass with rock, hillsides |
 | `Ground033/` | ambientCG Ground033 | color.jpg | normal.jpg | roughness.jpg | ao.jpg | – | | terrain — light dry sandy dirt |

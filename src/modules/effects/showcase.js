@@ -66,7 +66,7 @@ export async function showcase(ctx) {
   const aniso = engine.maxAnisotropy;
   const S = '/assets/shared/';
   const [concrete, metal, corrugated, brickRed, brickYellow, paving, plaster, tiles] = await Promise.all([
-    assets.loadPBR({ map: S + 'concrete034/color.jpg', normalMap: S + 'concrete034/normalgl.jpg', roughnessMap: S + 'concrete034/roughness.jpg' }, { anisotropy: aniso }),
+    assets.loadPBR({ map: S + 'concrete/albedo.jpg', normalMap: S + 'concrete/normal.jpg', roughnessMap: S + 'concrete/roughness.jpg' }, { anisotropy: aniso }),
     assets.loadPBR({ map: S + 'metalplates006/color.jpg', normalMap: S + 'metalplates006/normalgl.jpg', roughnessMap: S + 'metalplates006/roughness.jpg' }, { anisotropy: aniso }),
     assets.loadPBR({ map: S + 'corrugatedsteel005/color.jpg', normalMap: S + 'corrugatedsteel005/normalgl.jpg', roughnessMap: S + 'corrugatedsteel005/roughness.jpg' }, { anisotropy: aniso }),
     assets.loadPBR({ map: S + 'bricks_red/color.jpg', normalMap: S + 'bricks_red/normal.jpg', roughnessMap: S + 'bricks_red/roughness.jpg', aoMap: S + 'bricks_red/ao.jpg' }, { anisotropy: aniso }),
