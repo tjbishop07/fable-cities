@@ -269,23 +269,35 @@ vec3 tAlbedo; vec3 tNormalWorld; float tRough; float tAO; vec3 tNightFill;
     // olive meadow ↔ straw in 30-95 m patches; hollows keep more moisture, knolls burn off
     vec3 tint = mix(vec3(0.44, 0.50, 0.32), vec3(0.60, 0.58, 0.37), smoothstep(0.30, 0.78, nzMacro.r * 0.7 + 0.3 * curv));
     tint = mix(tint, tint * vec3(0.88, 1.02, 0.92), smoothstep(0.5, 0.18, curv));
-    alb += a.rgb * tint * region * wGrass; nP += tangentPert(n) * 1.35 * wGrass; rgh += mix(0.94, 1.06, n.a) * wGrass;                    // grass 0.85 ao += a.a * wGrass;
+    alb += a.rgb * tint * region * wGrass;
+    nP += tangentPert(n) * 1.35 * wGrass;
+    rgh += mix(0.94, 1.06, n.a) * wGrass;  // grass 0.85
+    ao += a.a * wGrass;
   }
   if (wDry > 0.004) {
     sampleLayer(1.0, vTWorld.xz, uScales[1], blend, macroW, a, n);
     vec3 tint = mix(vec3(0.44, 0.46, 0.32), vec3(0.56, 0.54, 0.38), nzMacro.g);
-    alb += a.rgb * tint * region * wDry; nP += tangentPert(n) * 1.35 * wDry; rgh += (0.95 + 0.13 * n.a) * wDry;                       // dry cover 0.86 ao += a.a * wDry;
+    alb += a.rgb * tint * region * wDry;
+    nP += tangentPert(n) * 1.35 * wDry;
+    rgh += (0.95 + 0.13 * n.a) * wDry;  // dry cover 0.86
+    ao += a.a * wDry;
   }
   if (wDirt > 0.004) {
     sampleLayer(2.0, vTWorld.xz, uScales[2], blend, macroW, a, n);
     // bank / trail soil is damp brown, not pale beige
     vec3 tint = mix(vec3(0.46, 0.40, 0.31), vec3(0.63, 0.57, 0.45), nzMacro.b * 0.6 + 0.4 * (1.0 - cut));
-    alb += a.rgb * tint * wDirt; nP += tangentPert(n) * 1.4 * wDirt; rgh += (1.06 + 0.12 * n.a) * wDirt;                      // bare soil 0.95 ao += a.a * wDirt;
+    alb += a.rgb * tint * wDirt;
+    nP += tangentPert(n) * 1.4 * wDirt;
+    rgh += (1.06 + 0.12 * n.a) * wDirt;  // bare soil 0.95
+    ao += a.a * wDirt;
   }
   if (wForest > 0.004) {
     sampleLayer(7.0, vTWorld.xz, uScales[7], blend, macroW, a, n);
     vec3 tint = mix(vec3(0.26, 0.25, 0.18), vec3(0.38, 0.35, 0.25), nzMacro.b);
-    alb += a.rgb * tint * wForest; nP += tangentPert(n) * wForest; rgh += (0.98 + 0.11 * n.a) * wForest;                    // forest floor 0.88 ao += a.a * wForest;
+    alb += a.rgb * tint * wForest;
+    nP += tangentPert(n) * wForest;
+    rgh += (0.98 + 0.11 * n.a) * wForest;  // forest floor 0.88
+    ao += a.a * wForest;
   }
   if (wRock > 0.004 || snowW > 0.004) {
     vec3 w3 = pow(abs(gN), vec3(5.0)); w3 /= (w3.x + w3.y + w3.z);
@@ -308,21 +320,33 @@ vec3 tAlbedo; vec3 tNormalWorld; float tRough; float tAO; vec3 tNightFill;
     tint = mix(tint, vec3(0.98, 0.84, 0.66) * strata, cut * (0.35 + 0.35 * smoothstep(0.7, 0.3, fract(vTWorld.y * 0.11 + nzMid.g * 0.5 + 0.5))));
     // lichen / moss on gentler rock
     tint = mix(tint, tint * vec3(0.70, 0.90, 0.58), smoothstep(0.42, 0.78, nzMid.r * 0.6 + nzMacro.g * 0.4) * (1.0 - smoothstep(0.32, 0.55, slope)) * 0.75);
-    alb += ar.rgb * tint * wRock; nP += rp * (1.5 + 1.0 * steep) * wRock; rgh += mix(0.88, 1.00, clamp(rr, 0.0, 1.0)) * wRock;     // rock 0.80 ao += mix(1.0, ar.a, 0.7) * wRock;
+    alb += ar.rgb * tint * wRock;
+    nP += rp * (1.5 + 1.0 * steep) * wRock;
+    rgh += mix(0.88, 1.00, clamp(rr, 0.0, 1.0)) * wRock;  // rock 0.80
+    ao += mix(1.0, ar.a, 0.7) * wRock;
     // snow: bright, slightly blue, follows the rock relief faintly; wind-scoured on ridges, rock
     // pokes through on the steepest faces so the caps never end in a hard bright edge
     float scour = smoothstep(0.15, 0.3, slope) * 0.14 + smoothstep(0.6, 0.85, curv) * 0.08;
     vec3 snowCol = vec3(0.74, 0.78, 0.85) * (0.84 + 0.16 * nzMid.b) * (1.0 - scour);
-    alb += snowCol * snowW; nP += rp * 0.4 * snowW; rgh += (0.44 + 0.14 * nzMid.b) * snowW;                  // snow 0.42 - snow has a sheen ao += mix(1.0, ar.a, 0.35) * snowW;
+    alb += snowCol * snowW;
+    nP += rp * 0.4 * snowW;
+    rgh += (0.44 + 0.14 * nzMid.b) * snowW;  // snow 0.42 - snow has a sheen
+    ao += mix(1.0, ar.a, 0.35) * snowW;
   }
   if (wSand > 0.004) {
     sampleLayer(4.0, vTWorld.xz, uScales[4], blend, macroW, a, n);
     vec3 tint = mix(vec3(0.44, 0.40, 0.33), vec3(0.58, 0.53, 0.43), nzMacro.g);
-    alb += a.rgb * tint * wSand; nP += tangentPert(n) * 1.2 * wSand; rgh += (1.00 + 0.11 * n.a) * wSand;                      // sand 0.90 ao += a.a * wSand;
+    alb += a.rgb * tint * wSand;
+    nP += tangentPert(n) * 1.2 * wSand;
+    rgh += (1.00 + 0.11 * n.a) * wSand;  // sand 0.90
+    ao += a.a * wSand;
   }
   if (wMud > 0.004) {
     sampleLayer(5.0, vTWorld.xz, uScales[5], blend, macroW, a, n);
-    alb += a.rgb * vec3(0.52, 0.48, 0.40) * wMud; nP += tangentPert(n) * 1.1 * wMud; rgh += (0.62 + 0.18 * n.a) * wMud;                       // wet river bed 0.60 ao += a.a * wMud;
+    alb += a.rgb * vec3(0.52, 0.48, 0.40) * wMud;
+    nP += tangentPert(n) * 1.1 * wMud;
+    rgh += (0.62 + 0.18 * n.a) * wMud;  // wet river bed 0.60
+    ao += a.a * wMud;
   }
 
   // --- near-field micro detail ------------------------------------------------------------------
@@ -452,6 +476,6 @@ reflectedLight.indirectDiffuse += diffuseColor.rgb * directionalLights[0].color 
 }
 #endif`);
   };
-  mat.customProgramCacheKey = () => (horizon ? 'fable-terrain-horizon-v20' : 'fable-terrain-splat-v20');
+  mat.customProgramCacheKey = () => (horizon ? 'fable-terrain-horizon-v21' : 'fable-terrain-splat-v21');
   return mat;
 }
