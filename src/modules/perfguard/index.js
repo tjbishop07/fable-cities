@@ -203,7 +203,7 @@ export function attach(ctx) {
     presets: PRESET_ORDER,
     get enabled() { return S.enabled; },
     get autoPick() { return S.autoPickEnabled; },
-    get auto() { return S.auto; },
+    get auto() { return S.auto && !S.userOverride; },
     /** The preset the world's geometry was built from — the guard cannot change this half. */
     get baseQuality() { return S.baseQuality; },
     get quality() { return engine.quality.name; },
@@ -213,6 +213,7 @@ export function attach(ctx) {
     log,
     /** Turn the runtime guard on/off (persisted). Detection is unaffected. */
     setAuto(on) {
+      S.userOverride = false;
       S.auto = !!on && S.enabled;
       store.set(AUTO_KEY, on ? '1' : '0');
       if (S.auto) { S.lastT = 0; guard.forget(performance.now(), 1500); }
@@ -221,8 +222,9 @@ export function attach(ctx) {
     /** Apply a preset's LIVE knobs now. A manual call stops the guard — respect the human. */
     setPreset(preset, { manual = true } = {}) {
       if (!PRESET_ORDER.includes(preset)) return null;
-      if (manual) { S.userOverride = true; store.set(STORE_KEY, preset); }
-      return moveTo(preset, manual ? 'set by the player' : 'programmatic');
+      const result = moveTo(preset, manual ? 'set by the player' : 'programmatic');
+      if (manual && result) { S.userOverride = true; store.set(STORE_KEY, preset); }
+      return result;
     },
     /** Verification hook: pretend the machine missed the budget for `seconds`. */
     simulateShortfall(seconds = 6, fps = 20) {
@@ -250,7 +252,7 @@ export function attach(ctx) {
         reasons: recommendation.reasons,
         enabled: S.enabled,
         autoPick: S.autoPickEnabled,
-        auto: S.auto,
+        auto: api.auto,
         baseQuality: S.baseQuality,
         quality: engine.quality.name,
         guard: api.guard,

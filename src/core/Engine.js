@@ -241,6 +241,8 @@ export class Engine {
     depthTexture.format = THREE.DepthStencilFormat;
     const renderTarget = new THREE.WebGLRenderTarget(rtW, rtH, { type: THREE.HalfFloatType, depthTexture, depthBuffer: true, stencilBuffer: true });
     this.composer = new EffectComposer(renderer, renderTarget);
+    // Size passes in drawing-buffer pixels so every pass follows the renderer's live resolution.
+    this.composer.setPixelRatio(1);
     this.renderPass = new RenderPass(this.scene, this.camera);
     this.composer.addPass(this.renderPass);
     this.gtaoPass = new GTAOPass(this.scene, this.camera, size.x, size.y);
@@ -446,7 +448,8 @@ export class Engine {
     this.renderer.setSize(w, h, false);
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
-    this.composer.setSize(w, h);
+    const bufferSize = this.renderer.getDrawingBufferSize(new THREE.Vector2());
+    this.composer.setSize(bufferSize.x, bufferSize.y);
     this.csm.updateFrustums();     // recomputes every cascade's world extent…
     this._applyCascadeShadow();    // …so the per-cascade bias/softness must follow it
     this.events?.emit('engine:resize', { width: w, height: h });

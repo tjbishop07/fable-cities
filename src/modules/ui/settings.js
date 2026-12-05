@@ -7,6 +7,7 @@ import { dayPhase } from './topbar.js';
 // runtime frame-time guard today; `attach()` is idempotent, so registering the module later
 // changes nothing.
 import { attach as attachPerfguard } from '../perfguard/index.js';
+import { applyRuntimePreset } from '../perfguard/apply.js';
 
 /** Settings dropdown: time of day, weather, graphics quality, post effects, interface. */
 export function createSettings(hud) {
@@ -49,16 +50,20 @@ export function createSettings(hud) {
   const qualityBtns = {};
   for (const q of QUALITIES) {
     const b = h('button', { onClick: () => setQuality(q) }, q);
-    tooltip.attach(b, { icon: 'sparkle', title: `${q[0].toUpperCase() + q.slice(1)} quality`, desc: 'Shadow resolution, draw distance, detail density and post effects. Reloads the game.' });
+    tooltip.attach(b, { icon: 'sparkle', title: `${q[0].toUpperCase() + q.slice(1)} quality`, desc: 'Changes rendering resolution, shadows and post effects.' });
     qualityBtns[q] = b;
     qualitySeg.appendChild(b);
   }
   function setQuality(q) {
-    if (q === engine.quality.name) return;
+    const result = perf ? perf.setPreset(q) : applyRuntimePreset(engine, q);
+    if (!result) {
+      hud.toasts.push({ kind: 'error', title: 'Could not apply graphics quality' });
+      return;
+    }
     const url = new URL(window.location.href);
     url.searchParams.set('quality', q);
-    hud.toasts.push({ kind: 'info', title: `Switching to ${q} quality`, text: 'Reloading the city…', life: 2500 });
-    setTimeout(() => window.location.assign(url.toString()), 350);
+    window.history.replaceState(window.history.state, '', url);
+    refresh();
   }
   const toggles = h('div.fc-toggles');
   const toggleDefs = [
@@ -74,7 +79,7 @@ export function createSettings(hud) {
     toggleEls.push([b, get]);
     toggles.appendChild(b);
   }
-  const graphicsSection = h('div.fc-set-section', h('div.fc-set-label', 'Graphics'), qualitySeg, h('div.fc-set-hint', 'Quality presets reload the game. Effects toggle instantly.'), toggles);
+  const graphicsSection = h('div.fc-set-section', h('div.fc-set-label', 'Graphics'), qualitySeg, h('div.fc-set-hint', 'Rendering changes immediately. World detail updates on the next load.'), toggles);
 
   // ---- performance (perfguard: hardware detection + the runtime frame-time guard) ----
   // A visitor on unknown hardware needs to see WHY the game picked a preset, and be able to

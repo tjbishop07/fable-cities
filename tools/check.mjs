@@ -2,9 +2,10 @@
 /**
  * Smoke test: loads the game, waits until ready, prints module status, errors and perf stats as JSON.
  * Exit code 1 if any module failed or console errors occurred.
- *   node tools/check.mjs [--url http://127.0.0.1:5180/?seed=3] [--frames 120]
+ *   node tools/check.mjs [--url http://127.0.0.1:5180/?seed=3] [--frames 120] [--quality-switch]
  */
 import puppeteer from 'puppeteer-core';
+import { checkQualitySwitch } from './check-quality.mjs';
 import { createRequire } from 'node:module';
 const require = createRequire(import.meta.url);
 
@@ -33,8 +34,15 @@ const CHROME = resolveChrome();
 const url = new URL(args.url || 'http://127.0.0.1:5180/');
 if (!url.searchParams.has('headless')) url.searchParams.set('headless', '1');
 const frames = +args.frames || 120;
+const qualitySwitch = !!args['quality-switch'];
+if (qualitySwitch) {
+  url.searchParams.set('demo', '0');
+  url.searchParams.set('paused', '1');
+  url.searchParams.set('quality', 'high');
+}
 
-const browser = await puppeteer.launch({ executablePath: CHROME, headless: true, defaultViewport: { width: 1920, height: 1080 }, args: ['--use-angle=metal', '--ignore-gpu-blocklist', '--mute-audio', '--enable-unsafe-swiftshader'] });
+const defaultViewport = qualitySwitch ? { width: 1280, height: 720, deviceScaleFactor: 2 } : { width: 1920, height: 1080 };
+const browser = await puppeteer.launch({ executablePath: CHROME, headless: true, defaultViewport, args: ['--use-angle=metal', '--ignore-gpu-blocklist', '--mute-audio', '--enable-unsafe-swiftshader'] });
 const logs = [];
 let code = 0;
 try {
@@ -44,6 +52,7 @@ try {
   await page.goto(url.toString(), { waitUntil: 'domcontentloaded', timeout: 150000 });
   await page.waitForFunction('window.__game && window.__game.ready === true', { timeout: 150000, polling: 200 });
   await page.evaluate((f) => window.__game.waitStable(f), frames);
+  if (qualitySwitch) await page.evaluate(checkQualitySwitch);
   const stats = await page.evaluate(() => window.__game.stats());
   const summary = await page.evaluate(() => window.__game.sceneSummary());
   const errors = logs.filter((l) => l.type === 'error' || l.type === 'pageerror');
