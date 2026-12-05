@@ -13,6 +13,7 @@ import { h } from './dom.js';
 import { createTooltip } from './tooltip.js';
 import { createToasts } from './toasts.js';
 import { createTopBar } from './topbar.js';
+import { watchCityStats } from './stats.js';
 import { createToolbar } from './toolbar.js';
 import { createInfoPanel } from './infopanel.js';
 import { createInfoView } from './infoview.js';
@@ -116,9 +117,7 @@ export async function init(ctx) {
     hud.tooltip.refresh();
     hud.toasts.refreshCurrency();
   });
-  events.on('sim:tick', refreshStats);
-  events.on('economy:changed', refreshStats);
-  events.on('milestone', refreshStats);
+  hud.offStats = watchCityStats(events, refreshStats);
   events.on('time:tick', () => hud.top.refreshTime());
   events.on('time:set', () => { hud.top.refreshTime(); hud.settings.refresh(); });
   events.on('time:speed', () => hud.top.refreshTime());
@@ -218,7 +217,7 @@ export function update(dt) {
 }
 
 export function dispose() {
-  if (hud) { hud.offCurrency(); hud.root.remove(); }
+  if (hud) { hud.offStats(); hud.offCurrency(); hud.root.remove(); }
   hud = null;
 }
 
