@@ -8,6 +8,7 @@ import { SMAAPass } from 'three/addons/postprocessing/SMAAPass.js';
 import { Pass, FullScreenQuad } from 'three/addons/postprocessing/Pass.js';
 import { CSM } from 'three/addons/csm/CSM.js';
 import { QUALITY } from './Config.js';
+import { FrameTimings } from './FrameTimings.js';
 
 /**
  * Copies the scene depth attachment into a plain R32F colour target once, right after the
@@ -425,8 +426,8 @@ export class Engine {
     this.elapsed = 0;
     this.dt = 1 / 60;
     this._lastTime = performance.now();
-    this._fpsSamples = new Float32Array(90);
-    this._fpsIdx = 0;
+    this._timings = new FrameTimings();
+    this._resetCadence = () => this._timings.resetCadence();
     this._materialsDirty = true;
     this._registered = new WeakSet();
     this.errors = [];
@@ -670,14 +671,17 @@ export class Engine {
     if (this._running) return;
     this._running = true;
     this._lastTime = performance.now();
-    this.renderer.setAnimationLoop(() => this._tick());
+    document.addEventListener('visibilitychange', this._resetCadence);
+    this.renderer.setAnimationLoop((timestamp) => this._tick(timestamp));
   }
   stop() {
     this._running = false;
     this.renderer.setAnimationLoop(null);
+    document.removeEventListener('visibilitychange', this._resetCadence);
+    this._resetCadence();
   }
 
-  _tick() {
+  _tick(timestamp) {
     const now = performance.now();
     let dt = (now - this._lastTime) / 1000;
     this._lastTime = now;
@@ -712,8 +716,7 @@ export class Engine {
     for (const cb of this._afterRenderCallbacks) {
       try { cb(dt, this.elapsed); } catch (err) { this._reportError(cb, err); }
     }
-    const frameMs = performance.now() - now;
-    this._fpsSamples[this._fpsIdx++ % this._fpsSamples.length] = frameMs;
+    this._timings.record(performance.now() - now, document.hidden ? null : timestamp);
   }
 
   _reportError(source, err) {
@@ -728,16 +731,10 @@ export class Engine {
 
   /** Note: draw calls / triangles are ACCUMULATED over all passes of a frame (shadow cascades, GTAO pre-pass, reflections, main). */
   stats() {
-    const n = Math.min(this._fpsIdx, this._fpsSamples.length);
-    let sum = 0, max = 0;
-    for (let i = 0; i < n; i++) { sum += this._fpsSamples[i]; max = Math.max(max, this._fpsSamples[i]); }
-    const avgMs = n ? sum / n : 0;
     const info = this.renderer.info;
     return {
       frame: this.frame,
-      cpuFrameMs: +avgMs.toFixed(2),
-      cpuFrameMaxMs: +max.toFixed(2),
-      fpsEstimate: avgMs > 0 ? +(1000 / avgMs).toFixed(1) : 0,
+      ...this._timings.stats(),
       drawCalls: info.render.calls,
       triangles: info.render.triangles,
       geometries: info.memory.geometries,
