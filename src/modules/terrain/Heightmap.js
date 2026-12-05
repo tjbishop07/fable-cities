@@ -452,8 +452,9 @@ export class Heightmap {
         for (let i = si0; i <= si1; i++) {
           const x = -half + i * spacing;
           const u = clamp(((x - a.x) * abx + (z - a.z) * abz) / len2, 0, 1);
-          const px = a.x + abx * u, pz = a.z + abz * u;
-          const d = Math.hypot(x - px, z - pz);
+          // Local map distances are small enough to square directly in this per-cell loop.
+          const dx = x - (a.x + abx * u), dz = z - (a.z + abz * u);
+          const d = Math.sqrt(dx * dx + dz * dz);
           if (d >= reach) continue;
           const k = (j - j0) * W + (i - i0);
           if (d < bestD[k]) { bestD[k] = d; bestY[k] = a.y + (b.y - a.y) * u; }
