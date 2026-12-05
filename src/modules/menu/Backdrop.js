@@ -548,6 +548,7 @@ export class Backdrop {
   }
 
   stop() {
+    this._token++; // cancel a seed mesh still baking when the player starts the game
     this.running = false;
     if (this._raf) cancelAnimationFrame(this._raf);
     this._raf = 0;
@@ -555,7 +556,6 @@ export class Backdrop {
 
   dispose() {
     this.stop();
-    this._token++;
     this.canvas.removeEventListener('webglcontextlost', this._onLost);
     for (const m of [this.terrain, this.water, this.sky, this.plate]) {
       if (!m) continue;
