@@ -50,6 +50,13 @@ export async function buildDemoCity(ctx, setLoading) {
     console.warn('[demo] roads api not available yet — skipping demo city');
     return;
   }
+  async function showStage(fraction, label) {
+    if (!setLoading) return;
+    setLoading(fraction, label);
+    // Resume in a task after the frame so the label can paint before the simulation blocks.
+    await new Promise(resolve => requestAnimationFrame(() => setTimeout(resolve, 0)));
+  }
+
   const t0 = performance.now();
   // The demo fabricates months of history in a few hundred ms; the resulting milestone / budget /
   // service toasts would otherwise cover a quarter of the first screenshots.
@@ -215,7 +222,7 @@ export async function buildDemoCity(ctx, setLoading) {
   try { gradedBlocks = gradeBlocks(); } catch (err) { console.error('[demo] block grading failed', err); }
   mark('grade');
 
-  setLoading?.(0.93, 'Laying roads');
+  await showStage(0.93, 'Laying roads');
   // ------------------------------------------------------------------ 2. street network
   const M = 48;   // keep road ends off the map border
   const inside = (p) => p.x > -world.half + M && p.x < world.half - M && p.z > -world.half + M && p.z < world.half - M;
@@ -389,7 +396,7 @@ export async function buildDemoCity(ctx, setLoading) {
   }
   mark('infra');
 
-  setLoading?.(0.94, 'Zoning neighborhoods');
+  await showStage(0.94, 'Zoning neighborhoods');
   // ------------------------------------------------------------------ 3. districts
   // Land use is a FIELD over the local frame, evaluated on the zoning module's own cells: walking
   // its cells (rather than painting world-axis rectangles) is the only way to cover a road grid that
@@ -489,7 +496,7 @@ export async function buildDemoCity(ctx, setLoading) {
   }
   mark('services');
 
-  setLoading?.(0.95, 'Growing buildings');
+  await showStage(0.95, 'Growing buildings');
   // ------------------------------------------------------------------ 5. grow the city
   const buildings = world.buildings && world.buildings.api;
   try {
@@ -512,7 +519,7 @@ export async function buildDemoCity(ctx, setLoading) {
   }
   mark('ground');
 
-  setLoading?.(0.97, 'Moving in residents');
+  await showStage(0.97, 'Moving in residents');
   // ------------------------------------------------------------------ 6. populate
   // Buildings exist but nobody has moved in yet (residents arrive per game hour), so run the
   // economy forward. The clock hour is restored afterwards: `?time=` must still hold.
@@ -591,7 +598,7 @@ export async function buildDemoCity(ctx, setLoading) {
   }
   mark('economy');
 
-  setLoading?.(0.98, 'Starting traffic');
+  await showStage(0.98, 'Starting traffic');
   // ------------------------------------------------------------------ 7. traffic + props
   try {
     world.props.api?.refresh?.();
