@@ -364,7 +364,7 @@ function vanShell(b, spec, res, M, lod) {
   const zs = [];
   for (let i = 0; i < M; i++) zs.push(-hz + L * (i / (M - 1)));
   for (const a of axles) {
-    zs.push(a.z - archR + 0.012, a.z, a.z + archR - 0.012);
+    zs.push(a.z - archR, a.z, a.z + archR);
     if (lod === 0) zs.push(a.z - archR * 0.66, a.z + archR * 0.66);
   }
   zs.push(wsZ0, cabEnd, hz - 0.14);
@@ -456,7 +456,7 @@ function truckShell(b, spec, res, M, lod) {
   const zks = [];
   for (let i = 0; i < CM; i++) zks.push(cz0 + (cz1 - cz0) * (i / (CM - 1)));
   zks.push(cz0 + (cz1 - cz0) * 0.34, cz1 - 0.14);
-  zks.push(axles[0].z - archR + 0.02, axles[0].z, axles[0].z + archR - 0.02);
+  zks.push(axles[0].z - archR, axles[0].z, axles[0].z + archR);
   zks.sort((a, b2) => a - b2);
   const cu = [cz0];
   for (const z of zks) if (z > cu[cu.length - 1] + 0.04 && z < cz1 - 0.02) cu.push(z);
@@ -585,7 +585,7 @@ function busShell(b, spec, res, lod) {
   const zs = new Set([-hz, -sideEnd, sideEnd, hz, ...spec.doorBays.flat()]);
   if (lod === 0) { zs.add(-hz + 0.45); zs.add(hz - 0.45); }
   for (const a of axles) {
-    for (const offset of [-archR + 0.02, 0, archR - 0.02]) zs.add(a.z + offset);
+    for (const offset of [-archR, 0, archR]) zs.add(a.z + offset);
     if (lod === 0) { zs.add(a.z - archR * 0.6); zs.add(a.z + archR * 0.6); }
   }
   const uniq = [...zs].sort((a, b) => a - b);
