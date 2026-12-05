@@ -40,7 +40,7 @@ let els = null;
 let backdrop = null;
 let source = null;
 let resolveChoice = null;
-let progress = { target: 0.02, shown: 0, text: 'Preparing', stamp: 0, timer: 0 };
+let progress = { target: 0.02, text: 'Preparing' };
 let observers = [];
 let cleanups = [];
 let disposed = false;
@@ -194,7 +194,6 @@ export function showStartScreen(ctx, opts = {}) {
 export function setProgress(fraction, text) {
   if (Number.isFinite(fraction)) {
     progress.target = Math.max(progress.target, Math.min(1, Math.max(0, fraction)));
-    progress.stamp = performance.now();
   }
   if (text) progress.text = String(text);
   paintProgress();
@@ -211,8 +210,6 @@ export function hide() {
   cleanups = [];
   for (const o of observers) { try { o.disconnect(); } catch (e) { /* idem */ } }
   observers = [];
-  clearInterval(progress.timer);
-  progress.timer = 0;
   const bd = backdrop;
   backdrop = null;
   root = null;
@@ -285,34 +282,21 @@ function enterLoading(mode, seed, cityName) {
   els.loadMeta.textContent = mode === 'demo' ? `Demo city · seed ${seed}` : `Empty map · seed ${seed}`;
   els.help.dataset.emph = '1';
   els.helpNote.textContent = 'Read this while it builds';
-  progress = { target: 0.03, shown: 0, text: mode === 'demo' ? 'Waking the city' : 'Shaping the land', stamp: performance.now(), timer: 0 };
+  progress = { target: 0.03, text: mode === 'demo' ? 'Waking the city' : 'Shaping the land' };
   paintProgress();
   if (backdrop) backdrop.stop();          // a still frame costs nothing while the world is built
-  progress.timer = setInterval(tickProgress, 180);
   if (document.activeElement && root.contains(document.activeElement)) document.activeElement.blur();
-}
-
-function tickProgress() {
-  if (!root) return;
-  const idle = (performance.now() - progress.stamp) / 1000;
-  const creep = Math.min(0.09, idle * 0.018);
-  const goal = Math.min(0.99, progress.target + creep);
-  progress.shown += (goal - progress.shown) * 0.22;
-  paintProgress();
 }
 
 function paintProgress() {
   if (!els || !els.bar) return;
-  const shown = Math.max(progress.shown, Math.min(progress.target, 0.995));
-  progress.shown = shown;
-  els.bar.style.width = `${(shown * 100).toFixed(1)}%`;
+  els.bar.style.width = `${(progress.target * 100).toFixed(1)}%`;
   els.status.textContent = progress.text;
-  els.pct.textContent = `${Math.round(shown * 100)}%`;
+  els.pct.textContent = `${Math.round(progress.target * 100)}%`;
 }
 
 /**
- * Core does not call setProgress (see docs/requests/menu.md) — it writes into the #loading bar in
- * index.html. Mirror that read-only so the wait after the choice is never a blank screen.
+ * Mirror the core loading overlay so the menu also reflects progress written directly to the DOM.
  */
 function watchCoreProgress(events) {
   const bar = document.getElementById('loading-bar');

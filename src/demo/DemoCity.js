@@ -43,7 +43,7 @@ const AVENUE_ROWS = new Set([0, 2]);          // ROWS indices built as avenues
 const GRID_U0 = COLS[0], GRID_U1 = COLS[COLS.length - 1];
 const GRID_V0 = ROWS[ROWS.length - 1];   // inland edge of the grid (most negative v)
 
-export async function buildDemoCity(ctx) {
+export async function buildDemoCity(ctx, setLoading) {
   const { world, config, events } = ctx;
   const roads = world.roads && world.roads.api;
   if (!roads || typeof roads.build !== 'function') {
@@ -215,6 +215,7 @@ export async function buildDemoCity(ctx) {
   try { gradedBlocks = gradeBlocks(); } catch (err) { console.error('[demo] block grading failed', err); }
   mark('grade');
 
+  setLoading?.(0.93, 'Laying roads');
   // ------------------------------------------------------------------ 2. street network
   const M = 48;   // keep road ends off the map border
   const inside = (p) => p.x > -world.half + M && p.x < world.half - M && p.z > -world.half + M && p.z < world.half - M;
@@ -388,6 +389,7 @@ export async function buildDemoCity(ctx) {
   }
   mark('infra');
 
+  setLoading?.(0.94, 'Zoning neighborhoods');
   // ------------------------------------------------------------------ 3. districts
   // Land use is a FIELD over the local frame, evaluated on the zoning module's own cells: walking
   // its cells (rather than painting world-axis rectangles) is the only way to cover a road grid that
@@ -487,6 +489,7 @@ export async function buildDemoCity(ctx) {
   }
   mark('services');
 
+  setLoading?.(0.95, 'Growing buildings');
   // ------------------------------------------------------------------ 5. grow the city
   const buildings = world.buildings && world.buildings.api;
   try {
@@ -509,6 +512,7 @@ export async function buildDemoCity(ctx) {
   }
   mark('ground');
 
+  setLoading?.(0.97, 'Moving in residents');
   // ------------------------------------------------------------------ 6. populate
   // Buildings exist but nobody has moved in yet (residents arrive per game hour), so run the
   // economy forward. The clock hour is restored afterwards: `?time=` must still hold.
@@ -587,6 +591,7 @@ export async function buildDemoCity(ctx) {
   }
   mark('economy');
 
+  setLoading?.(0.98, 'Starting traffic');
   // ------------------------------------------------------------------ 7. traffic + props
   try {
     world.props.api?.refresh?.();
