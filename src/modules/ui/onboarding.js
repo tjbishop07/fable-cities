@@ -4,59 +4,62 @@
  * A stranger who opens a link lands on grass with no idea that roads come first, that zoning only
  * works beside a road, or that the clock is what builds the city. This is a four-step objective card
  * that lives in the HUD, points at the control each step needs and completes on a real world event
- * (`roads:changed`, `zones:changed`, `time:speed`, `building:added`) — never on a timer.
+ * (`roads:changed`, `zones:changed`, `time:speed`, `economy:changed`) — never on a timer.
  *
  * It is absent entirely when the demo city is loaded (`config.demo`), for a showcase, and for the rest
  * of the session once dismissed.
  */
 import { h, svg, setText, setClass, clear, hudZoom, zoomRect } from './dom.js';
 import { icon } from './icons.js';
+import { ZONE_BY_ID } from '../zoning/ZoneTypes.js';
 
 const DISMISS_KEY = 'fc-guide-dismissed';
 /** Session-scoped so a reload of the same tab does not nag; wrapped because storage can throw. */
 const readDismissed = () => { try { return sessionStorage.getItem(DISMISS_KEY) === '1'; } catch (_) { return false; } };
 const writeDismissed = () => { try { sessionStorage.setItem(DISMISS_KEY, '1'); } catch (_) { /* private mode */ } };
 
+const isResidential = (type) => ZONE_BY_ID[type]?.demand === 'residential';
+
 /**
  * Each step: what it asks, which HUD control it rings, and the world state that finishes it.
  * `armed` swaps the body text once the tool is in hand, so the card answers "…and now what?".
  */
-const STEPS = [
+export const onboardingSteps = [
   {
     id: 'road', icon: 'road', color: '#7fd4ff',
     title: 'Draw your first road',
-    text: () => [h('b', 'Roads'), ' is the first button below. Open it, then drag across the ground — everything in a city grows along a street.'],
-    armedText: () => ['Road tool ready. ', h('b', 'Drag across the ground'), ' to lay it, and release to build.'],
-    armed: (w) => w.tool.active === 'road',
+    text: () => ['Open ', h('b', 'Roads'), ' and choose ', h('b', 'Two-Lane Road'), '. On flat ground, click where the road should start, then click where it should end.'],
+    armedText: () => [h('b', 'Click to start'), ' a straight road on flat ground. Move the pointer to preview the cost, then ', h('b', 'click to build'), '.'],
+    armed: (w) => w.tool.active === 'road' && w.tool.options.type === 'local',
     target: (hud) => hud.toolbar.catBtns.get('roads'),
-    done: (w) => w.roads.segments.size > 0,
+    done: (w) => w.zones.api?.cellCount > 0,
     on: ['roads:changed'],
   },
   {
     id: 'zone', icon: 'zone', color: '#8ce99a',
     title: 'Zone homes beside it',
-    text: () => ['Open ', h('b', 'Zoning'), ', take ', h('b', 'Low Density Residential'), ', and drag over the ground next to your road.'],
-    armedText: () => ['Now drag over the grass ', h('b', 'within about 30 m of the road'), ' — plots only appear where a street reaches them.'],
-    armed: (w) => w.tool.active === 'zone',
+    text: () => ['Open ', h('b', 'Zoning'), ' and choose ', h('b', 'Low Density Residential'), '. Drag across the grid beside your road to mark room for homes.'],
+    armedText: () => ['Drag across ', h('b', 'several grid squares'), ' beside the road. Include the row touching the street so a home can face it.'],
+    armed: (w) => w.tool.active === 'zone' && isResidential(w.tool.options.type),
     target: (hud) => hud.toolbar.catBtns.get('zoning'),
-    done: (w) => w.zones.lots.length > 0,
+    done: (w) => w.zones.lots.some((lot) => isResidential(lot.type)),
     on: ['zones:changed'],
   },
   {
     id: 'speed', icon: 'fast3', color: '#ffd66b',
     title: 'Let the clock run',
-    text: () => ['Nothing is built while time crawls. Push the speed to ', h('b', '4×'), ' up in the clock — the plots start building straight away.'],
-    target: (hud) => hud.top.speedBtns[3],
-    done: (w) => !w.time.paused && (w.time.speed || 0) >= 2,
-    on: ['time:speed'],
+    text: () => ['Homes take time to build. Choose ', h('b', '2× or 4×'), ' on the clock to speed up construction.'],
+    target: (hud) => hud.top.speedEl,
+    done: (w) => (!w.time.paused && w.time.speed >= 2) || w.economy.population > 0,
+    on: ['time:speed', 'economy:changed'],
   },
   {
     id: 'grow', icon: 'house', color: '#ffa8c5',
     title: 'Watch them move in',
-    text: () => ['Scaffolding goes up on each plot, then residents arrive. The ', h('b', 'demand bars'), ' bottom-left tell you what to zone next.'],
-    target: (hud) => hud.toolbar.demand,
-    done: (w) => w.buildings.list.length > 0,
-    on: ['building:added'],
+    text: () => ['Once a home is built, households can move in. Watch the ', h('b', 'population counter'), ' for your first residents.'],
+    target: (hud) => hud.top.popEl,
+    done: (w) => w.economy.population > 0,
+    on: ['economy:changed'],
   },
 ];
 
@@ -78,7 +81,7 @@ export function createOnboarding(hud) {
   const titleEl = h('div.fc-onb-title');
   const textEl = h('div.fc-onb-text');
   const dots = h('div.fc-onb-dots');
-  const dotEls = STEPS.map(() => h('i'));
+  const dotEls = onboardingSteps.map(() => h('i'));
   for (const d of dotEls) dots.appendChild(d);
   const el = h('div.fc-panel.fc-onb', { role: 'status', 'aria-live': 'polite', hidden: true },
     h('div.fc-onb-head', badge, kicker, closeBtn),
@@ -93,7 +96,7 @@ export function createOnboarding(hud) {
   hud.leftStack.insertBefore(el, hud.leftStack.firstChild);
 
   function renderStep() {
-    const s = STEPS[state.i];
+    const s = onboardingSteps[state.i];
     if (!s) return;
     el.dataset.step = s.id;
     el.style.setProperty('--onb', s.color);
@@ -112,7 +115,7 @@ export function createOnboarding(hud) {
 
   /** Completion flash, then the next step (or the closing card). */
   function advance() {
-    const s = STEPS[state.i];
+    const s = onboardingSteps[state.i];
     // `check()` runs on every world event AND every frame, so without this guard a single completed
     // step queues one advance per tick and the guide skips straight to the end.
     if (!s || state.busy) return;
@@ -124,8 +127,8 @@ export function createOnboarding(hud) {
       state.busy = false;
       state.i++;
       // A step whose condition is already satisfied (speed already high, say) should not sit there asking.
-      while (state.i < STEPS.length && STEPS[state.i].done(world)) { setClass(dotEls[state.i], 'is-done', true); state.i++; }
-      if (state.i >= STEPS.length) finish();
+      while (state.i < onboardingSteps.length && onboardingSteps[state.i].done(world)) { setClass(dotEls[state.i], 'is-done', true); state.i++; }
+      if (state.i >= onboardingSteps.length) finish();
       else { renderStep(); el.classList.add('is-new'); setTimeout(() => el.classList.remove('is-new'), 400); }
     }, 820);
   }
@@ -167,9 +170,9 @@ export function createOnboarding(hud) {
     if (!force && (!eligible || state.active || state.finished || readDismissed())) return;
     // Belt and braces: a world that already has buildings needs no guided start.
     if (!force && (world.buildings.list.length > 0 || world.roads.segments.size > 4)) return;
-    if (force) { state.frozen = !!freeze; state.i = Math.max(0, Math.min(STEPS.length - 1, step)); state.finished = false; }
-    if (!force) { while (state.i < STEPS.length && STEPS[state.i].done(world)) state.i++; }
-    if (state.i >= STEPS.length) return;
+    if (force) { state.frozen = !!freeze; state.i = Math.max(0, Math.min(onboardingSteps.length - 1, step)); state.finished = false; }
+    if (!force) { while (state.i < onboardingSteps.length && onboardingSteps[state.i].done(world)) state.i++; }
+    if (state.i >= onboardingSteps.length) return;
     state.active = true;
     el.hidden = false;
     hud.root.classList.add('guide-on');
@@ -180,14 +183,14 @@ export function createOnboarding(hud) {
 
   function check() {
     if (!state.active || state.finished || state.frozen) return;
-    const s = STEPS[state.i];
+    const s = onboardingSteps[state.i];
     if (s && s.done(world)) advance();
   }
 
   // Event-driven completion (the contract in §6), with a cheap per-frame re-check as the safety net
   // for a module that mutates the world without emitting.
   const seen = new Set();
-  for (const s of STEPS) for (const name of s.on) if (!seen.has(name)) { seen.add(name); events.on(name, () => check()); }
+  for (const s of onboardingSteps) for (const name of s.on) if (!seen.has(name)) { seen.add(name); events.on(name, () => check()); }
   events.on('tool:changed', () => { if (state.active && !state.finished) renderStep(); });
   events.on('game:ready', () => start());
 
@@ -202,7 +205,7 @@ export function createOnboarding(hud) {
     ringT = 0;
     check();
     if (state.finished) return;
-    const s = STEPS[state.i];
+    const s = onboardingSteps[state.i];
     const t = s && s.target ? s.target(hud) : null;
     if (!t || !t.isConnected || el.hidden) return hideRing();
     const z = hudZoom(hud.root);
@@ -221,6 +224,6 @@ export function createOnboarding(hud) {
     el, ring, tick, start, dismiss,
     get isActive() { return state.active; },
     get eligible() { return eligible; },
-    get step() { return state.finished ? 'done' : (STEPS[state.i] || {}).id || null; },
+    get step() { return state.finished ? 'done' : (onboardingSteps[state.i] || {}).id || null; },
   };
 }

@@ -121,6 +121,7 @@ export async function init(ctx) {
     })),
     cellSize: world.cellSize,
     maxDepth: 4,
+    get cellCount() { return grid.cells.length; },
 
     paint(cells, zoneType) {
       if (!Array.isArray(cells)) return 0;

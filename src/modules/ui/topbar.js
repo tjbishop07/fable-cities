@@ -233,5 +233,5 @@ export function createTopBar(hud) {
   refreshStats();
   refreshSpeedLabels();
   refreshTime();
-  return { el, refreshStats, refreshTime, refreshSpeedLabels, cityName, settingsBtn, keysBtn, bellBtn, speedEl, speedBtns };
+  return { el, refreshStats, refreshTime, refreshSpeedLabels, cityName, settingsBtn, keysBtn, bellBtn, speedEl, speedBtns, popEl };
 }
