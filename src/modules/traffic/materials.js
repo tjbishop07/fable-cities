@@ -126,7 +126,7 @@ float roughnessFactor = clamp(vSurf.w, 0.03, 1.0);
 float metalnessFactor = vSurf.z;
 float envBoost = 1.0;
 if (vCls > 1.5 && vCls < 3.5) {          // glazing: a sharp, dark, sky-reflecting pane
-  roughnessFactor = 0.06; metalnessFactor = 0.0; envBoost = 1.85;
+  roughnessFactor = 0.14; metalnessFactor = 0.0; envBoost = 0.72;
 } else if (vCls > 0.5 && vCls < 1.5) {   // body paint under a clearcoat
   roughnessFactor = mix(0.30, 0.52, roadFilm * 0.65);
   metalnessFactor = 0.0;
@@ -174,7 +174,7 @@ export function createVehicleMaterial(engine) {
     emissive: 0x000000, dithering: true,
   });
   mat.name = 'traffic/vehicle_paint';
-  mat.customProgramCacheKey = () => 'traffic-vehicle-v7';
+  mat.customProgramCacheKey = () => 'traffic-vehicle-v8';
   mat.onBeforeCompile = (shader) => {
     patchSurface(shader);
     shader.fragmentShader = shader.fragmentShader.replace(

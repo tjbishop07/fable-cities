@@ -2,8 +2,7 @@
  * props — parked-car bodies.
  *
  * A car is a *lofted* shell: rounded-rectangle cross sections (superellipse, flatter at the sills,
- * rounder at the shoulder) swept along the length, with a second loft for the greenhouse whose top
- * band is paint (roof) and whose flanks are glass. Vertex normals are computed on the full quad
+ * rounder at the shoulder) swept along the length, with a panelled cabin. Vertex normals are computed on the full quad
  * grid before the triangles are split per material, so the body stays smoothly shaded across the
  * paint/glass seam. Wheels get a dark arch liner so the wheel openings read as openings.
  *
@@ -11,6 +10,7 @@
  * Returns { matKey: BufferGeometry } like every other builder in PropGeometry.js.
  */
 import * as THREE from 'three';
+import { buildCarCabin } from '../../shared/carCabin.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 const K = 14;                       // ring resolution (points around a cross section)
@@ -118,10 +118,10 @@ function at(g, x, y, z, ry = 0, rx = 0, rz = 0) {
 
 /** Body/greenhouse/wheel proportions per style, in metres. */
 export const CAR_SPECS = {
-  sedan: { len: 4.56, wid: 1.80, wheelR: 0.325, sill: 0.255, belt: 1.06, roof: 1.46, cab: [-1.46, 0.34], nose: 0.90, tail: 0.98, hood: 0.86, deck: 1.00, box: 0 },
-  hatch: { len: 4.02, wid: 1.74, wheelR: 0.305, sill: 0.250, belt: 1.05, roof: 1.51, cab: [-1.62, 0.30], nose: 0.86, tail: 0.62, hood: 0.86, deck: 1.10, box: 0 },
-  estate: { len: 4.78, wid: 1.90, wheelR: 0.355, sill: 0.290, belt: 1.17, roof: 1.72, cab: [-1.86, 0.40], nose: 0.92, tail: 0.86, hood: 0.99, deck: 1.22, box: 0 },
-  van: { len: 5.05, wid: 1.94, wheelR: 0.335, sill: 0.300, belt: 1.22, roof: 2.18, cab: [-1.05, 0.66], nose: 0.86, tail: 1.02, hood: 1.06, deck: 1.30, box: 1 },
+  sedan: { len: 4.56, wid: 1.80, wheelR: 0.325, sill: 0.255, belt: 1.06, roof: 1.46, blBase: -1.55, roofR: -0.69, roofF: 0.40, wsBase: 1.14, nose: 0.90, tail: 0.98, hood: 0.86, deck: 1.00, box: 0 },
+  hatch: { len: 4.02, wid: 1.74, wheelR: 0.305, sill: 0.250, belt: 1.05, roof: 1.51, blBase: -1.75, roofR: -1.24, roofF: 0.32, wsBase: 0.97, nose: 0.86, tail: 0.62, hood: 0.86, deck: 1.10, box: 0 },
+  estate: { len: 4.78, wid: 1.90, wheelR: 0.355, sill: 0.290, belt: 1.17, roof: 1.72, blBase: -2.05, roofR: -1.59, roofF: 0.42, wsBase: 1.13, nose: 0.92, tail: 0.86, hood: 0.99, deck: 1.22, box: 0 },
+  van: { len: 5.05, wid: 1.94, wheelR: 0.335, sill: 0.300, belt: 1.22, roof: 2.18, blBase: -2.24, roofR: -1.96, roofF: 0.56, wsBase: 1.40, nose: 0.86, tail: 1.02, hood: 1.06, deck: 1.30, box: 1 },
 };
 
 /** Build one parked car. `style` ∈ keys of CAR_SPECS. */
@@ -158,38 +158,22 @@ export function makeCar(style = 'sedan') {
   for (const [m, g] of Object.entries(body)) parts.push([m, g]);
 
   /* ------------------------------------------------------------ greenhouse */
-  const [cz0, cz1] = S.cab;
-  const cabL = cz1 - cz0;
-  const gh = [];
-  const NG = 12;
-  for (let i = 0; i < NG; i++) {
-    const t = i / (NG - 1);
-    const z = cz0 + t * cabL;
-    // roof height: rises fast off the windscreen base, falls into the rear screen
-    const rise = S.box ? smooth(0.0, 0.16, t) : smooth(0.0, 0.30, t);
-    const fall = S.box ? smooth(1.0, 0.88, t) : smooth(1.0, 0.72, t);
-    const h = S.belt + (S.roof - S.belt) * Math.min(rise, fall);
-    const wf = 0.84 + 0.11 * Math.min(smooth(0.0, 0.22, t), smooth(1.0, 0.80, t));
-    gh.push({ z, hw: hw * wf, y0: S.belt - 0.17, y1: Math.max(S.belt - 0.13, h), nLow: 3.4, nUp: 2.15 });
-  }
-  // ring angles: the top band is painted roof, the flanks/ends are glass. The band is decided from
-  // the *midpoint* angle of each quad — using the corner angle puts the roof off-centre by half a
-  // segment, which reads as a slab bolted on crooked.
-  const ghParts = loft(gh, (k, i) => {
-    const a = ((k + 0.5) / K) * Math.PI * 2;
-    if (Math.sin(a) < -0.35) return null;                       // underside of the cab: hidden
-    // The first and last rows of the greenhouse ARE the backlight and the windscreen: they must be
-    // glass all the way over the crown, or the car has no glazing at all from three-quarter front —
-    // the classic toy-car tell. Between them only the crown of the ring is roof paint.
-    const end = i === 0 || i >= NG - 3;
-    return !end && Math.sin(a) > 0.90 ? 'car_paint' : 'car_glass';
-  }, null);
-  for (const [m, g] of Object.entries(ghParts)) parts.push([m, g]);
-
-  // B-pillar: a narrow painted strip across the middle of the greenhouse
-  if (!S.box) {
-    const bz = cz0 + cabL * 0.46;
-    for (const sx of [-1, 1]) parts.push(['car_paint', at(box(0.05, S.roof - S.belt + 0.1, 0.10), sx * hw * 0.895, (S.belt + S.roof) / 2 - 0.02, bz)]);
+  const finishes = { paint: 'car_paint', glass: 'car_glass', trim: 'car_dark' };
+  const cabin = new Map();
+  buildCarCabin(S, (finish, corners) => {
+    if (!cabin.has(finish)) cabin.set(finish, { pos: [], normals: [] });
+    const { pos, normals } = cabin.get(finish);
+    for (const i of [0, 1, 2, 0, 2, 3]) {
+      const { p, n } = corners[i];
+      pos.push(p.x, p.y, p.z);
+      normals.push(n.x, n.y, n.z);
+    }
+  });
+  for (const [finish, { pos, normals }] of cabin) {
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    geo.setAttribute('normal', new THREE.Float32BufferAttribute(normals, 3));
+    parts.push([finishes[finish], geo]);
   }
 
   /* ---------------------------------------------------------------- wheels */
@@ -222,8 +206,8 @@ export function makeCar(style = 'sedan') {
     parts.push(['car_lamp', at(box(0.28, 0.115, 0.07), sx * (hw - 0.37), lampY + 0.06, z1 - 0.02)]);
     parts.push(['car_tail', at(box(0.24, 0.13, 0.07), sx * (hw - 0.35), lampY + 0.10, z0 + 0.02)]);
     // mirror on a short stalk
-    if (!S.box) parts.push(['car_dark', at(box(0.15, 0.075, 0.09), sx * (hw + 0.03), S.belt - 0.06, cz1 - 0.22)]);
-    else parts.push(['car_dark', at(box(0.17, 0.09, 0.10), sx * (hw + 0.04), S.belt + 0.24, cz1 - 0.10)]);
+    if (!S.box) parts.push(['car_dark', at(box(0.15, 0.075, 0.09), sx * (hw + 0.03), S.belt - 0.06, S.wsBase - 0.22)]);
+    else parts.push(['car_dark', at(box(0.17, 0.09, 0.10), sx * (hw + 0.04), S.belt + 0.24, S.wsBase - 0.10)]);
   }
   parts.push(['car_dark', at(box(S.wid * 0.50, 0.11, 0.05), 0, S.sill + 0.13, z1 - 0.005)]);       // lower grille
   parts.push(['car_dark', at(box(S.wid * 0.34, 0.08, 0.05), 0, lampY + 0.10, z1 - 0.005)]);        // upper grille

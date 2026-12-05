@@ -289,13 +289,12 @@ export class PropAssets {
 
     // vehicles
     // MATERIAL_TARGET: body paint 0.30 / metal 0 / clearcoat 1.0 at ccRoughness 0.05 — the second
-    // lacquer lobe is what makes car paint read as car paint instead of coloured clay. Glass 0.06 and
-    // never body-coloured; chrome 0.15 / 1.0; lenses 0.10 with their own coat.
+    // lacquer lobe is what makes car paint read as car paint instead of coloured clay. The windows carry a dark neutral tint.
     this.mat('car_paint', PH({
       color: 0xffffff, roughness: 0.30, metalness: 0.0, envMapIntensity: 1.35,
       clearcoat: 1.0, clearcoatRoughness: 0.05,
     }));
-    this.mat('car_glass', S({ color: 0x131a20, roughness: 0.06, metalness: 0.0, envMapIntensity: 1.8 }));
+    this.mat('car_glass', S({ color: 0x131a20, roughness: 0.14, metalness: 0.0, envMapIntensity: 0.72 }));
     this.mat('car_dark', S({ color: 0x1d2022, roughness: 0.50, metalness: 0.0 }));
     this.mat('car_tyre', S({ color: 0x121415, roughness: 0.90, metalness: 0 }));
     this.mat('car_trim', S({ color: 0xb6bbc0, roughness: 0.15, metalness: 1.0, envMapIntensity: 1.5 }));

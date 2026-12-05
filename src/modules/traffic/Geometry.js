@@ -90,7 +90,7 @@ export class MeshBuilder {
     }
     for (let i = 0; i < sides; i++) {
       const j = (i + 1) % sides;
-      this.quad(ring0[i], ring1[i], ring1[j], ring0[j]);
+      this.quad(ring0[i], ring0[j], ring1[j], ring1[i]);
     }
     if (capStyle) {
       const c1 = this.vert(x1, 0, 0, 1, 0, 0, capStyle);
