@@ -105,7 +105,7 @@ vec3 lut(vec3 c) {
 
 // soft aperture disc with a slightly brighter rim (lens ghost)
 float ghostDisc(float gd) {
-  return smoothstep(1.0, 0.6, gd) * (0.55 + 0.45 * smoothstep(0.35, 0.95, gd));
+  return (1.0 - smoothstep(0.6, 1.0, gd)) * (0.55 + 0.45 * smoothstep(0.35, 0.95, gd));
 }
 
 void main() {

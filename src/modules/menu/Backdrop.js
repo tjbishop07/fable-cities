@@ -129,7 +129,7 @@ export class Backdrop {
           float y = d.y;
           vec3 col = mix(uHorizon, uZenith, pow(clamp(y, 0.0, 1.0), 0.58));
           col = mix(col, uHaze, exp(-max(y, 0.0) * 13.0) * 0.90);
-          col = mix(col, uHaze * 0.92, smoothstep(0.0, -0.08, y));
+          col = mix(col, uHaze * 0.92, smoothstep(0.0, 0.08, -y));
 
           float sd = max(dot(d, uSunDir), 0.0);
           col += uSunColor * (pow(sd, 1800.0) * 16.0 + pow(sd, 30.0) * 0.40 + pow(sd, 5.0) * 0.20);
