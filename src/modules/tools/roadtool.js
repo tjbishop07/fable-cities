@@ -11,6 +11,7 @@
  * The ghost carriageway is the real road width, conformed to the terrain, with hologram stripes,
  * hot edges, a dashed centre line, direction chevrons, a length/cost chip and an angle read-out.
  */
+import { fmtMoney } from '../../shared/currency.js';
 import { PAL, arc } from './gfx.js';
 
 const COST_PER_M = { local: 180, avenue: 420, highway: 900, path: 60 };
@@ -365,7 +366,7 @@ export function createRoadTool(env) {
       const chip = env.nextChip();
       chip.set({
         value: `${ev.length.toFixed(0)} m`,
-        title: valid ? `₡${fmt(ev.cost)}` : (ev.reason || (staged && staged.reason) || 'blocked'),
+        title: valid ? fmtMoney(ev.cost) : (ev.reason || (staged && staged.reason) || 'blocked'),
         sub: `${label(type)} · ${mode}`,
         tone: valid ? 'accent' : 'bad',
       });
@@ -382,7 +383,6 @@ export function createRoadTool(env) {
       chip.place(ang.at.x, groundY(ang.at.x, ang.at.z) + 3.0, ang.at.z);
     }
   }
-  const fmt = (n) => Math.round(n).toLocaleString('en-US');
   const label = (t) => ({ local: 'Two-lane road', avenue: 'Four-lane avenue', highway: 'Highway', path: 'Pedestrian path' })[t] || t;
 
   function stage(spec) {

@@ -1,9 +1,9 @@
 /**
  * HUD catalogue: tool categories, sub-menu items, zone colours, service buildings, info-view legends,
  * shortcuts. Costs are display values and are forwarded to the tools module in the `tool:select` options.
- * Service ids / costs mirror src/modules/simulation/services.js so `world.services.api.place(type, x, z)`
- * receives the same ids the HUD shows.
  */
+import { ROAD_UPKEEP, SERVICE_TYPES } from '../../shared/infrastructure.js';
+import { fmtMoney } from '../../shared/currency.js';
 
 /** Cities: Skylines II style zone colour chips (light/dark density). */
 export const ZONE_COLORS = {
@@ -36,23 +36,27 @@ export const ZONE_SHORT = {
 
 /** `capacity` = vehicles per hour both directions, `upkeep` = ₡ per metre per budget period (display values forwarded to tools). */
 export const ROAD_TYPES = {
-  local: { label: 'Two-Lane Road', kind: 'Street', icon: 'road', color: '#d3dbe6', cost: 180, upkeep: 2, capacity: 1200, width: 12, lanes: 2, speed: 50, desc: 'Standard street with sidewalks and street lights. Backbone of any neighbourhood.' },
-  avenue: { label: 'Four-Lane Avenue', kind: 'Avenue', icon: 'avenue', color: '#8fd0ff', cost: 420, upkeep: 4, capacity: 2800, width: 24, lanes: 4, speed: 60, desc: 'Divided avenue with a planted median. Moves heavy traffic through the city.' },
-  highway: { label: 'Highway', kind: 'Highway', icon: 'highway', color: '#ffb35c', cost: 900, upkeep: 8, capacity: 6000, width: 32, lanes: 6, speed: 100, desc: 'High-speed, no pedestrians, no zoning. Connect districts and the outside world.' },
-  path: { label: 'Pedestrian Path', kind: 'Footpath', icon: 'path', color: '#9fe38f', cost: 60, upkeep: 0.5, capacity: 0, width: 3, lanes: 0, speed: 5, desc: 'Paved walkway for citizens. Boosts land value and park access.' },
+  local: { label: 'Two-Lane Road', kind: 'Street', icon: 'road', color: '#d3dbe6', cost: 180, upkeep: ROAD_UPKEEP.local, capacity: 1200, width: 12, lanes: 2, speed: 50, desc: 'Standard street with sidewalks and street lights. Backbone of any neighbourhood.' },
+  avenue: { label: 'Four-Lane Avenue', kind: 'Avenue', icon: 'avenue', color: '#8fd0ff', cost: 420, upkeep: ROAD_UPKEEP.avenue, capacity: 2800, width: 24, lanes: 4, speed: 60, desc: 'Divided avenue with a planted median. Moves heavy traffic through the city.' },
+  highway: { label: 'Highway', kind: 'Highway', icon: 'highway', color: '#ffb35c', cost: 900, upkeep: ROAD_UPKEEP.highway, capacity: 6000, width: 32, lanes: 6, speed: 100, desc: 'High-speed, no pedestrians, no zoning. Connect districts and the outside world.' },
+  path: { label: 'Pedestrian Path', kind: 'Footpath', icon: 'path', color: '#9fe38f', cost: 60, upkeep: ROAD_UPKEEP.path, capacity: 0, width: 3, lanes: 0, speed: 5, desc: 'Paved walkway for citizens. Boosts land value and park access.' },
 };
 
-/** Ids, costs and upkeep match simulation/services.js SERVICE_TYPES. */
-export const SERVICES = {
-  power: { label: 'Coal Power Plant', icon: 'power', color: '#f4b942', cost: 120000, upkeep: 6400, radius: 640, desc: 'Supplies electricity to homes and businesses within 640 m. Pollutes — keep it away from housing.' },
-  water: { label: 'Water Tower', icon: 'water', color: '#4fc3f7', cost: 32000, upkeep: 1500, radius: 480, desc: 'Pumps fresh water to the surrounding district. Serves 6,000 citizens.' },
-  sewage: { label: 'Sewage Treatment', icon: 'sewage', color: '#c9a27e', cost: 60000, upkeep: 2800, radius: 600, desc: 'Treats waste water for 7,000 citizens. Place it downwind of housing.' },
-  garbage: { label: 'Landfill Site', icon: 'garbage', color: '#9ccc65', cost: 45000, upkeep: 2400, radius: 560, desc: 'Collects household and industrial garbage. Trucks need road access.' },
-  police: { label: 'Police Station', icon: 'police', color: '#8c9cf0', cost: 50000, upkeep: 3400, radius: 400, desc: 'Reduces crime and raises land value within 400 m.' },
-  fire: { label: 'Fire House', icon: 'fire', color: '#ff7b6b', cost: 42000, upkeep: 3200, radius: 380, desc: 'Fire protection for homes and businesses. Response time matters.' },
-  health: { label: 'Medical Clinic', icon: 'health', color: '#ff9fb6', cost: 70000, upkeep: 4800, radius: 420, desc: 'Healthcare for 4,000 citizens. Raises life expectancy and happiness.' },
-  education: { label: 'Elementary School', icon: 'education', color: '#ffa726', cost: 55000, upkeep: 4200, radius: 360, desc: 'Educated citizens fill office jobs, earn more and unlock higher building levels.' },
+const servicePresentation = {
+  power: { label: 'Coal Power Plant', color: '#f4b942', desc: 'Supplies electricity to homes and businesses within 640 m. Pollutes — keep it away from housing.' },
+  water: { label: 'Water Tower', color: '#4fc3f7', desc: 'Pumps fresh water to the surrounding district. Serves 6,000 citizens.' },
+  sewage: { label: 'Sewage Treatment', color: '#c9a27e', desc: 'Treats waste water for 7,000 citizens. Place it downwind of housing.' },
+  garbage: { label: 'Landfill Site', color: '#9ccc65', desc: 'Collects household and industrial garbage. Trucks need road access.' },
+  police: { label: 'Police Station', color: '#8c9cf0', desc: 'Reduces crime and raises land value within 400 m.' },
+  fire: { label: 'Fire House', color: '#ff7b6b', desc: 'Fire protection for homes and businesses. Response time matters.' },
+  health: { label: 'Medical Clinic', color: '#ff9fb6', desc: 'Healthcare for 4,000 citizens. Raises life expectancy and happiness.' },
+  education: { label: 'Elementary School', color: '#ffa726', desc: 'Educated citizens fill office jobs, earn more and unlock higher building levels.' },
 };
+
+export const SERVICES = Object.fromEntries(Object.entries(servicePresentation).map(([id, details]) => {
+  const { cost, upkeep, radius } = SERVICE_TYPES[id];
+  return [id, { ...details, icon: id, cost, upkeep, radius }];
+}));
 
 /**
  * Info views. `legend` drives the left-side legend panel: a gradient (stops) from `low` to `high`,
@@ -77,7 +81,7 @@ export const CATEGORIES = [
       id, tool: 'road', label: r.label, icon: r.icon, color: r.color, cost: r.cost, unit: '/m', desc: r.desc,
       stats: [`${r.lanes ? r.lanes + ' lanes' : 'walk only'}`, `${r.speed} km/h`, `${r.width} m wide`],
       rows: [
-        { k: 'Upkeep', v: `−⁠₡${r.upkeep}/m`, per: true, cls: 'upkeep' },
+        { k: 'Upkeep', get v() { return `${fmtMoney(-r.upkeep, { fractional: true })}/m`; }, per: true, cls: 'upkeep' },
         { k: 'Capacity', v: r.capacity ? `${r.capacity.toLocaleString('en-US')} veh/h` : 'Pedestrians only' },
       ],
       options: { type: id, cost: r.cost, upkeep: r.upkeep, capacity: r.capacity },

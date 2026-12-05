@@ -32,6 +32,16 @@ export function createToolbar(hud) {
   const trayHead = h('div.fc-tray-head', trayIcon, trayTitle, trayDesc, h('span.fc-tray-hint', h('kbd.fc-kbd', 'Tab'), ' next'));
   const tray = h('div.fc-panel.fc-tray', trayHead, trayItems);
 
+  function itemPrice(item) { return fmtMoney(item.cost, { compact: true }) + (item.unit || ''); }
+
+  function refreshPrices() {
+    const category = CATEGORIES.find((cat) => cat.id === state.open);
+    for (const item of category?.items || []) {
+      if (item.cost) setText(itemBtns.get(item.id).querySelector('.fc-item-cost'), itemPrice(item));
+    }
+    refreshToolState();
+  }
+
   function buildTray(cat) {
     tooltip.pin(null); // the pinned anchor (if any) is about to be destroyed
     clear(trayItems);
@@ -43,7 +53,7 @@ export function createToolbar(hud) {
     for (const item of cat.items) {
       const chip = item.color || null;
       // only priced items carry a price chip; zoning (free) and info views (overlays) show a clean illustration
-      const costEl = item.cost ? h('div.fc-item-cost', fmtMoney(item.cost, { compact: true }) + (item.unit || '')) : null;
+      const costEl = item.cost ? h('div.fc-item-cost', itemPrice(item)) : null;
       // CS2-style asset preview: an illustrated 88×50 diorama with the price pinned to its corner; glyph tile as fallback.
       const tid = item.thumbId || item.id; // info views keep their map previews under a 'view:' key
       const pic = hasThumb(tid)
@@ -251,5 +261,5 @@ export function createToolbar(hud) {
   refreshDemand();
   refreshToolState();
   window.addEventListener('resize', () => { positionArrow(); publishTrayHeight(); });
-  return { el, tray, dock, demand, toolstate, hints, openCategory, closeTray, toggleCategory, cycleItem, reopen, refreshDemand, onToolChanged, get openId() { return state.open; }, get active() { return state.active; }, itemBtns, catBtns };
+  return { el, tray, dock, demand, toolstate, hints, openCategory, closeTray, toggleCategory, cycleItem, reopen, refreshDemand, refreshPrices, onToolChanged, get openId() { return state.open; }, get active() { return state.active; }, itemBtns, catBtns };
 }

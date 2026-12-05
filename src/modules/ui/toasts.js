@@ -58,6 +58,14 @@ export function createToasts(hud) {
     return t;
   }
 
+  function refreshCurrency() {
+    for (const t of live) {
+      const body = t.el.querySelector('.fc-toast-text');
+      if (body) body.replaceChildren(...moneyNodes(t.entry.text));
+    }
+    if (centre.isOpen) renderCentre();
+  }
+
   // ---------- notification centre (dropdown under the bell) ----------
   const list = h('div.fc-notif-list');
   const empty = h('div.fc-notif-empty', svg(icon('check')), h('span', 'All quiet — no notifications yet.'));
@@ -108,7 +116,7 @@ export function createToasts(hud) {
   };
 
   return {
-    el, push, dismiss, centre, log,
+    el, push, dismiss, centre, log, refreshCurrency,
     get unread() { return unread; },
     onChange(fn) { listeners.add(fn); fn({ unread, total: log.length }); return () => listeners.delete(fn); },
     clear() { for (const t of [...live]) dismiss(t); },

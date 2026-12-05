@@ -2,15 +2,10 @@
  * Service placement — holographic footprint + building volume, live coverage radius and a
  * canPlace() validity read-out. The ghost auto-aligns to the nearest road (R rotates by 45°).
  */
+import { SERVICE_TYPES } from '../../shared/infrastructure.js';
+import { fmtMoney } from '../../shared/currency.js';
 import { PAL, lin, arc } from './gfx.js';
 import { drawFootprint, drawCage, makeDisc } from './shapes.js';
-
-const FALLBACK = {
-  power: { name: 'Coal Power Plant', w: 60, d: 42, height: 22, radius: 640, cost: 120000, color: 0xf4b942 },
-  water: { name: 'Water Tower', w: 18, d: 18, height: 27, radius: 480, cost: 32000, color: 0x4fc3f7 },
-  police: { name: 'Police Station', w: 30, d: 22, height: 9.5, radius: 400, cost: 50000, color: 0x5c6bc0 },
-  fire: { name: 'Fire House', w: 30, d: 24, height: 9.5, radius: 380, cost: 42000, color: 0xef5350 },
-};
 
 export function createServiceTool(env) {
   const { world } = env;
@@ -21,7 +16,7 @@ export function createServiceTool(env) {
   function def(type) {
     const a = api();
     const t = a && a.types && a.types[type];
-    return t || FALLBACK[type] || FALLBACK.police;
+    return t || SERVICE_TYPES[type] || SERVICE_TYPES.police;
   }
   function colorOf(d) {
     const hex = '#' + (d.color != null ? d.color : 0x4fc3f7).toString(16).padStart(6, '0');
@@ -101,7 +96,7 @@ export function createServiceTool(env) {
 
     const chip = env.nextChip();
     chip.set({
-      value: ok ? `₡${(d.cost || 0).toLocaleString('en-US')}` : 'Blocked',
+      value: ok ? fmtMoney(d.cost) : 'Blocked',
       title: d.name || type,
       sub: ok ? `${Math.round(d.radius || 0)} m coverage · < > to rotate` : reason || 'cannot build here',
       tone: ok ? 'good' : 'bad',
