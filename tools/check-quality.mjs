@@ -22,6 +22,10 @@ export async function checkQualitySwitch() {
     if (window.location.href !== url.href || engine.quality.name !== preset || !button.classList.contains('is-on')) {
       throw new Error(`Settings did not apply and retain the ${preset} preset`);
     }
+    const reflectionStrength = world.terrain.api.water.uniforms.uReflectionStrength.value;
+    if (reflectionStrength !== (preset === 'high' ? 1 : 0)) {
+      throw new Error(`Water reflection strength was ${reflectionStrength} at ${preset}`);
+    }
     const { width, height } = engine.renderer.domElement;
     if (engine.renderer.getPixelRatio() !== ratio || width !== Math.floor(window.innerWidth * ratio) || height !== Math.floor(window.innerHeight * ratio)) {
       throw new Error(`Unexpected drawing-buffer size at ${preset}: ${width} × ${height}`);

@@ -29,6 +29,7 @@ const _target = new THREE.Vector3();
 const _q = new THREE.Vector4();
 const _sizeVec = new THREE.Vector2();
 const _clearColor = new THREE.Color();
+const STILL_REFLECTION_INTERVAL = 1 / 12; // seconds between reflected-scene updates at rest
 
 function heightTexture(grid) {
   const N = grid.N;
@@ -76,6 +77,9 @@ export class Water {
     this.virtualCamera.layers.set(3); // only objects flagged as reflectable
     this.textureMatrix = new THREE.Matrix4();
     this.hasReflection = false;
+    this.lastReflectionTime = -Infinity;
+    this.lastReflectionView = new THREE.Matrix4();
+    this.lastReflectionProjection = new THREE.Matrix4();
 
     // --- material ---
     // NOTE: a plain object, never UniformsUtils.merge — these are Object.assign'd into the standard
@@ -307,15 +311,25 @@ reflectedLight.indirectSpecular += uNightSheen * (0.16 + 0.84 * pow(1.0 - gWNdot
 
   /** Render the planar reflection into the render target. Call before the main render. */
   renderReflection(renderer, scene, camera) {
-    if (!this.reflectionsEnabled) { this.uniforms.uReflectionStrength.value = 0; return; }
+    const quality = this.engine?.quality;
+    _cameraWorldPosition.setFromMatrixPosition(camera.matrixWorld);
+    if (!this.reflectionsEnabled || quality?.reflections === false || _cameraWorldPosition.y < this.waterLevel) {
+      this.uniforms.uReflectionStrength.value = 0;
+      this.hasReflection = false;
+      return;
+    }
+    const scale = quality?.name === 'ultra' ? 0.6 : this.reflectionScale;
     const size = renderer.getDrawingBufferSize(_sizeVec);
-    const w = Math.max(256, Math.floor(size.x * this.reflectionScale)), h = Math.max(256, Math.floor(size.y * this.reflectionScale));
-    if (this.reflectionRT.width !== w || this.reflectionRT.height !== h) this.reflectionRT.setSize(w, h);
+    const w = Math.max(256, Math.floor(size.x * scale)), h = Math.max(256, Math.floor(size.y * scale));
+    const resized = this.reflectionRT.width !== w || this.reflectionRT.height !== h;
+    const time = this.uniforms.uTime.value;
+    // Ripples still animate every frame. Reuse the reflected scene briefly while the view is fixed.
+    if (this.hasReflection && !resized && Math.abs(time - this.lastReflectionTime) < STILL_REFLECTION_INTERVAL &&
+        this.lastReflectionView.equals(camera.matrixWorld) && this.lastReflectionProjection.equals(camera.projectionMatrix)) return;
+    if (resized) this.reflectionRT.setSize(w, h);
 
     // mirror camera across the water plane (based on three's Reflector)
     _reflectorWorldPosition.set(0, this.waterLevel, 0);
-    _cameraWorldPosition.setFromMatrixPosition(camera.matrixWorld);
-    if (_cameraWorldPosition.y < this.waterLevel) { this.uniforms.uReflectionStrength.value = 0; return; }
     _rotationMatrix.identity();
     _normal.set(0, 1, 0);
     _view.subVectors(_reflectorWorldPosition, _cameraWorldPosition);
@@ -385,6 +399,9 @@ reflectedLight.indirectSpecular += uNightSheen * (0.16 + 0.84 * pow(1.0 - gWNdot
     renderer.setRenderTarget(prevTarget);
     this.uniforms.uReflectionStrength.value = 1;
     this.hasReflection = true;
+    this.lastReflectionTime = time;
+    this.lastReflectionView.copy(camera.matrixWorld);
+    this.lastReflectionProjection.copy(camera.projectionMatrix);
   }
 
   dispose() {

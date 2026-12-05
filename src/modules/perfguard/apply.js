@@ -8,13 +8,14 @@ import { QUALITY } from '../../core/Config.js';
  *   LIVE — owned by the renderer, changeable on any frame:
  *     pixelRatio          the drawing buffer; quadratic in every per-pixel cost
  *     gtao / bloom / smaa post passes
+ *     reflections         terrain reads the active preset before rendering the water reflection
  *     shadowMapSize       shadow map resolution (dispose the maps, three reallocates them)
  *     shadowDistance      csm.maxFar — a smaller cascade frustum culls MORE geometry out of the
  *                         four shadow passes, so this is a draw-call lever, not just a fill one
  *     drawDistance        read per frame by effects (fog/particle fade)
  *
  *   BAKED — read once in a module's `init()` and turned into geometry, instance counts and
- *   textures (`density`, `propDensity`, `particles`, `textureSize`, `cascades`, `reflections`,
+ *   textures (`density`, `propDensity`, `particles`, `textureSize`, `cascades`,
  *   `lightBudget`, `anisotropy`). Those cannot change without regenerating the city, and two of
  *   them MUST NOT change at runtime at all: `cascades` and `lightBudget` add or remove lights,
  *   which makes three re-derive NUM_*_LIGHTS and recompile every registered material
@@ -24,7 +25,7 @@ import { QUALITY } from '../../core/Config.js';
  * That split is why the boot-time preset belongs in `Config`, before the Engine exists
  * (docs/requests/perfguard.md); the runtime guard can only ever reach the live half.
  */
-export const LIVE_KNOBS = ['pixelRatio', 'gtao', 'bloom', 'smaa', 'shadowMapSize', 'shadowDistance', 'drawDistance'];
+export const LIVE_KNOBS = ['pixelRatio', 'gtao', 'bloom', 'smaa', 'reflections', 'shadowMapSize', 'shadowDistance', 'drawDistance'];
 
 /**
  * `engine.quality` is one of the shared `QUALITY.*` objects from Config.js. Modules capture it by
@@ -104,6 +105,7 @@ export function applyRuntimePreset(engine, presetName) {
   }
 
   // --- 4. publish the whole preset so per-frame readers stay consistent ----------------------
+  if (target.reflections !== q.reflections) changed.push(`water reflections ${target.reflections ? 'on' : 'off'}`);
   const base = q.__base;
   Object.assign(q, target, { __perfguard: true, __base: base });
   // resize AFTER the preset is published: composer.setSize reallocates every pass target

@@ -121,7 +121,7 @@ export async function init(ctx) {
   scene.add(chunks.group);
   timing.chunks = Math.round(performance.now() - tC);
 
-  const water = new Water({ heightmap: hm, noiseTex, normalTex: waterNormalTex, shoreTex, chunkSize: 128, reflections: !!q.reflections, reflectionScale: q.name === 'ultra' ? 0.6 : 0.5, renderer: engine.renderer, engine, noAoLayer: engine.LAYER_NO_AO != null ? engine.LAYER_NO_AO : 1 });
+  const water = new Water({ heightmap: hm, noiseTex, normalTex: waterNormalTex, shoreTex, chunkSize: 128, renderer: engine.renderer, engine, noAoLayer: engine.LAYER_NO_AO != null ? engine.LAYER_NO_AO : 1 });
   scene.add(water.mesh);
 
   // --- vegetation ---
@@ -352,7 +352,7 @@ export function update(dt, elapsed) {
   chunks.update(camera);
   vegetation.update(camera, dt, elapsed, world.env);
   water.update(dt, elapsed, engine, world.env);
-  if (water.reflectionsEnabled) water.renderReflection(engine.renderer, scene, camera);
+  water.renderReflection(engine.renderer, scene, camera);
 }
 
 export function dispose() {
