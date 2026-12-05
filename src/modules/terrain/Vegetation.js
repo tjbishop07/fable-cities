@@ -1,7 +1,7 @@
 /**
  * Vegetation: procedural broadleaf + conifer trees. Broadleaves are a real branch skeleton (trunk →
  * primaries → forked secondaries) carrying leaf-spray cards clamped to the crown ellipsoid; conifers are
- * drooping bough cards anchored at the trunk in 17 tiers. Leaf cards use alpha-coverage preservation
+ * drooping bough cards anchored at the trunk in irregular tiers. Leaf cards use alpha-coverage preservation
  * (alpha scaled by mip level) so needles and leaves do not dissolve into bare trunks at range, a normal
  * map derived from the card, and a cheap wrap transmission term for backlit foliage. 3 shape variants per
  * species (oak: broad / low-round / tall; conifer: spruce / slim fir / open pine), three LODs
@@ -61,8 +61,15 @@ function card(w, h, pos, q, normal, shade, anchorX = 0, anchorY = 0) {
   if (anchorX || anchorY) g.translate(anchorX * w, anchorY * h, 0);
   g.applyQuaternion(q);
   g.translate(pos.x, pos.y, pos.z);
-  const n = g.attributes.normal;
-  for (let i = 0; i < n.count; i++) n.setXYZ(i, normal.x, normal.y, normal.z);
+  // Light a spray as a cluster of leaves. Its corners face away from its centre, so a
+  // turning camera does not reveal a whole rectangle catching the same highlight.
+  const n = g.attributes.normal, vertices = g.attributes.position;
+  const centre = new THREE.Vector3(anchorX * w, anchorY * h, 0).applyQuaternion(q).add(pos);
+  const cornerNormal = new THREE.Vector3();
+  for (let i = 0; i < n.count; i++) {
+    cornerNormal.fromBufferAttribute(vertices, i).sub(centre).multiplyScalar(0.85 / Math.max(w, h)).add(normal).normalize();
+    n.setXYZ(i, cornerNormal.x, cornerNormal.y, cornerNormal.z);
+  }
   const col = new Float32Array(n.count * 3);
   for (let i = 0; i < n.count; i++) { col[i * 3] = shade; col[i * 3 + 1] = shade; col[i * 3 + 2] = shade; }
   g.setAttribute('color', new THREE.BufferAttribute(col, 3));
@@ -96,7 +103,7 @@ function measure(geos) {
 }
 
 /**
- * Broadleaf: trunk → 4-6 primary branches → each forks into 1-2 secondaries; leaf sprays sit on the
+ * Broadleaf: trunk → five primary branches → each forks into two secondaries; leaf sprays sit on the
  * branch tips and along their upper halves, so the crown silhouette is lumpy and branch structure is
  * visible through the gaps. Vertex colour bakes ambient occlusion (dark interior, bright upper rim).
  * variant 0 = broad oak, 1 = low wide rounded crown (drooping sprays), 2 = tall columnar (poplar/ash).
@@ -115,30 +122,43 @@ function buildBroadleaf(rng, detail /* 0 full, 1 reduced */, variant = 0) {
   const rz = rx * rng.range(0.82, 1.16);
   const centre = top.clone().add(new THREE.Vector3(rng.range(-0.6, 0.6), ry * (columnar ? 0.76 : 0.70), rng.range(-0.6, 0.6)));
   const tips = [];
-  const nPrim = detail ? 5 : 6;
+  // Successive limbs wrap around the trunk. Lower forks spread out, upper forks
+  // turn upwards, leaving gaps between the clusters that belong to each limb.
+  const nPrim = 5, rotation = rng.range(0, Math.PI * 2);
   for (let i = 0; i < nPrim; i++) {
-    const a = (i / nPrim) * Math.PI * 2 + rng.range(-0.42, 0.42);
-    const up = columnar ? rng.range(0.85, 1.6) : round ? rng.range(0.38, 0.85) : rng.range(0.55, 1.15);
-    const dir = new THREE.Vector3(Math.cos(a) * 0.92, up, Math.sin(a) * 0.92).normalize();
-    const bl = Math.min(rx, ry) * rng.range(0.52, 0.85);
-    const base = lean.clone().multiplyScalar(trunkH * rng.range(0.5, 0.96));
-    parts.push(taperedCylinder(trunkR * 0.5, trunkR * 0.2, bl, detail ? 4 : 6, base, dir, [1.2, 2], 0.82));
-    const mid = base.clone().add(dir.clone().multiplyScalar(bl * 0.96));
-    const nSec = 2;
-    for (let k = 0; k < nSec; k++) {
-      const a2 = a + (k ? 1 : -1) * rng.range(0.28, 0.85);
-      const d2 = new THREE.Vector3(Math.cos(a2) * 0.98, columnar ? rng.range(0.5, 1.2) : rng.range(0.22, 0.9), Math.sin(a2) * 0.98).normalize();
-      const l2 = bl * rng.range(0.42, 0.72);
-      parts.push(taperedCylinder(trunkR * 0.22, trunkR * 0.07, l2, 4, mid, d2, [1, 2], 0.8));
-      tips.push({ p: mid.clone().add(d2.clone().multiplyScalar(l2)), d: d2, w: 1 });
-      tips.push({ p: mid.clone().add(d2.clone().multiplyScalar(l2 * 0.55)), d: d2, w: 0.8 });
+    const tier = (i + rng.range(0.1, 0.9)) / nPrim;
+    const a = rotation + i * 2.40 + rng.range(-0.26, 0.26);
+    const reach = (1 - 0.62 * tier * tier) * rng.range(0.76, 1.03);
+    const base = lean.clone().multiplyScalar(trunkH * (0.53 + 0.44 * tier));
+    const fork = new THREE.Vector3(
+      centre.x + Math.cos(a) * rx * reach * 0.52,
+      trunkH + ry * (0.02 + 0.95 * tier),
+      centre.z + Math.sin(a) * rz * reach * 0.52,
+    );
+    const limb = fork.clone().sub(base);
+    parts.push(taperedCylinder(trunkR * 0.52, trunkR * 0.20, limb.length(), detail ? 4 : 6, base, limb, [1.2, 2], 0.82));
+    for (const side of [-1, 1]) {
+      const az = a + side * rng.range(0.20, 0.61);
+      const spread = reach * rng.range(0.83, 1.05);
+      const tip = new THREE.Vector3(
+        centre.x + Math.cos(az) * rx * spread,
+        trunkH + ry * (0.05 + 1.46 * tier + rng.range(-0.17, 0.18)),
+        centre.z + Math.sin(az) * rz * spread,
+      );
+      const twig = tip.clone().sub(fork);
+      parts.push(taperedCylinder(trunkR * 0.22, trunkR * 0.07, twig.length(), 4, fork, twig, [1, 2], 0.8));
+      const dir = twig.normalize();
+      tips.push({ p: tip, d: dir, w: 1 }, { p: fork.clone().lerp(tip, 0.52), d: dir, w: 0.86 });
     }
-    tips.push({ p: mid.clone(), d: dir, w: 0.9 });
+    tips.push({ p: fork, d: limb.normalize(), w: 0.9 });
   }
   const trunk = mergeGeometries(parts, false);
   const cards = [];
   const sprayBase = Math.min(rx, ry);
-  const addSpray = (p, outDir, scale, droopy) => {
+  const addSpray = (p, outDir, scale, droopy, keep) => {
+    // Sample before thinning so both detail levels share the same branch tips and leaf clusters.
+    const aspect = rng.range(0.86, 1.14), roll = rng.range(0, Math.PI * 2);
+    if (!keep) return;
     const rel = p.clone().sub(centre);
     // keep sprays inside the crown envelope — stray cards floating above a tree read as bugs
     const k = Math.hypot(rel.x / rx, rel.y / ry, rel.z / rz);
@@ -152,22 +172,20 @@ function buildBroadleaf(rng, detail /* 0 full, 1 reduced */, variant = 0) {
     const heightF = clamp((p.y - (centre.y - ry)) / (2 * ry), 0, 1);
     const outF = clamp(rel.length() / Math.max(rx, ry), 0, 1);
     const shade = 0.46 + 0.54 * (0.62 * heightF + 0.38 * outF);
-    cards.push(card(sz, sz * rng.range(0.86, 1.14), p, faceQuat(face, rng.range(0, Math.PI * 2)), n, shade));
+    cards.push(card(sz, sz * aspect, p, faceQuat(face, roll), n, shade));
   };
   for (const t of tips) {
-    const per = detail ? 3 : 4;
-    for (let k = 0; k < per; k++) {
+    for (let k = 0; k < 4; k++) {
       const jit = new THREE.Vector3(rng.range(-0.9, 0.9), rng.range(-0.7, 0.9), rng.range(-0.9, 0.9));
       const p = t.p.clone().add(t.d.clone().multiplyScalar(rng.range(-0.3, 0.7))).add(jit);
-      addSpray(p, t.d, rng.range(1.00, 1.50) * t.w, round && rng() < 0.45);
+      addSpray(p, t.d, rng.range(0.76, 1.12) * t.w, round && rng() < 0.45, !detail || k < 3);
     }
   }
   // a few interior sprays close the biggest holes without filling the crown solid
-  const nFill = detail ? 4 : 5;
-  for (let i = 0; i < nFill; i++) {
+  for (let i = 0; i < 5; i++) {
     const th = rng.range(0, Math.PI * 2), el = rng.range(-0.5, 0.9), rr = rng.range(0.25, 0.62);
     const p = new THREE.Vector3(Math.cos(th) * Math.cos(el) * rx * rr, Math.sin(el) * ry * rr, Math.sin(th) * Math.cos(el) * rz * rr).add(centre);
-    addSpray(p, p.clone().sub(centre).normalize(), rng.range(0.85, 1.25), false);
+    addSpray(p, p.clone().sub(centre).normalize(), rng.range(0.85, 1.25), false, !detail || i < 4);
   }
   const foliage = mergeGeometries(cards, false);
   const m = measure([trunk, foliage]);
@@ -183,39 +201,45 @@ function buildConifer(rng, detail, variant = 0) {
   const pine = variant === 2;
   const h = pine ? rng.range(14, 18) : variant ? rng.range(15, 19.5) : rng.range(12, 16.5);
   const lean = new THREE.Vector3(rng.range(-0.02, 0.02), 1, rng.range(-0.02, 0.02)).normalize();
-  const trunk = taperedCylinder(pine ? 0.34 : 0.28, pine ? 0.09 : 0.04, h * (pine ? 0.92 : 0.99), detail ? 5 : 8, new THREE.Vector3(0, -0.2, 0), lean, [2.4, h * 0.5], 0.7);
+  const trunk = taperedCylinder(pine ? 0.34 : 0.28, pine ? 0.09 : 0.04, h * (pine ? 0.95 : 0.99), detail ? 5 : 8, new THREE.Vector3(0, -0.2, 0), lean, [2.4, h * 0.5], 0.7);
   const cards = [];
-  const tiers = pine ? (detail ? 6 : 8) : (detail ? 14 : 17);
-  const y0 = h * (pine ? 0.5 : variant ? 0.12 : 0.085);
-  const y1 = h * (pine ? 0.92 : 0.96);
-  const baseR = pine ? 3.0 : variant ? 2.5 : 3.4;
+  const tiers = pine ? 8 : 17;
+  const y0 = h * (pine ? 0.43 : variant ? 0.13 : 0.10);
+  const y1 = h * (pine ? 0.94 : 0.97);
+  const baseR = pine ? 3.9 : variant ? 2.7 : 3.7;
+  const rotation = rng.range(0, Math.PI * 2);
   for (let L = 0; L < tiers; L++) {
-    const t = tiers > 1 ? L / (tiers - 1) : 1;
-    const y = lerp(y0, y1, t) + rng.range(-0.18, 0.18);
-    const radius = lerp(baseR, 0.40, Math.pow(t, pine ? 0.7 : 1.05)) * rng.range(0.82, 1.18);
-    const per = pine ? 4 : Math.max(4, Math.round((detail ? 6 : 7) * (1 - 0.30 * t)));
+    const t = L / (tiers - 1);
+    const y = lerp(y0, y1, t) + rng.range(-0.24, 0.24);
+    // Pines carry a wider, high crown. Spruces carry their longest boughs near the base.
+    const profile = pine ? Math.sin(Math.PI * (0.18 + 0.79 * t)) : 1 - t;
+    const radius = (0.28 + baseR * profile) * rng.range(0.82, 1.16);
+    const per = pine ? 4 : Math.round(7 - 2 * t);
+    const keepTier = !detail || L % 3 !== 1 || L === tiers - 1;
     for (let k = 0; k < per; k++) {
-      const a = (k / per) * Math.PI * 2 + L * 0.83 + rng.range(-0.32, 0.32);
-      // old branches at the bottom sag hard; the leader's boughs stay close to horizontal
-      const droop = lerp(pine ? 0.30 : 0.92, 0.34, t) * rng.range(0.82, 1.2);
+      const a = rotation + (k / per) * Math.PI * 2 + L * 2.40 + rng.range(-0.38, 0.38);
+      const droop = lerp(pine ? 0.18 : 0.53, 0.12, t) + rng.range(-0.17, 0.18);
+      const length = radius * rng.range(0.82, 1.25);
+      const breadth = radius * rng.range(0.57, 0.92);
+      const branchY = y + radius * rng.range(-0.14, 0.14);
+      const shade = 0.53 + 0.34 * t + rng.range(-0.05, 0.10);
+      if (!keepTier) continue;
+      const base = lean.clone().multiplyScalar(branchY);
       const q = boughQuat(a, droop);
       const n = _AZ.clone().applyQuaternion(q);
-      const w = radius * rng.range(1.0, 1.3);
-      const hh = radius * rng.range(0.95, 1.35);
-      const shade = 0.44 + 0.56 * (0.55 * t + 0.45 * rng.range(0.45, 1.0));
-      cards.push(card(w, hh, new THREE.Vector3(0, y, 0), q, n, shade, 0.5, 0));
-      // inner filler bough (steeper, shorter) so the trunk never shows through between tiers
-      if (k % (detail ? 3 : 2) === 0) {
-        const q2 = boughQuat(a + 0.5, droop * 1.35);
-        cards.push(card(radius * 0.62, radius * 0.8, new THREE.Vector3(0, y + 0.25, 0), q2, _AZ.clone().applyQuaternion(q2), shade * 0.82, 0.5, 0));
+      cards.push(card(length, breadth, base, q, n, shade, 0.5, 0));
+      if (t < 0.98 && k % (detail ? 4 : 2) === 0) {
+        const q2 = boughQuat(a + 0.49, droop + 0.22);
+        cards.push(card(length * 0.68, breadth * 0.83, base, q2, _AZ.clone().applyQuaternion(q2), shade * 0.84, 0.5, 0));
       }
     }
   }
-  // leader: a small upright spike of two crossed boughs
+  // A narrow terminal shoot joins the last whorl; its needles taper to a single tip.
+  const shoot = h * 0.052;
   for (let k = 0; k < 2; k++) {
-    const q = boughQuat(k * Math.PI / 2 + 0.4, -Math.PI * 0.40);
+    const q = boughQuat(k * Math.PI / 2 + rotation, -Math.PI * 0.48);
     const n = _AZ.clone().applyQuaternion(q);
-    cards.push(card(h * 0.07 + 0.8, h * 0.06 + 0.8, new THREE.Vector3(0, y1 - 0.5, 0), q, n, 1.0, 0.5, 0));
+    cards.push(card(shoot, shoot * 0.27, lean.clone().multiplyScalar(y1 - 0.12), q, n, 1.0, 0.5, 0));
   }
   const foliage = mergeGeometries(cards, false);
   const m = measure([trunk, foliage]);
@@ -319,14 +343,13 @@ uniform float uTime; uniform vec2 uWindDir; uniform float uWindStrength;`)
 }
 
 function makeLeafMaterial(tex, tint, windUniforms, engine, translucency = 0.55, mipBoost = 0.42) {
-  // MATERIAL_TARGET: foliage 0.70, not 0.88 — a leaf has a waxy cuticle, and that cuticle is a real
-  // clearcoat lobe. Physical (not Standard) so the coat gives leaves a specular sheen off the sky.
-  const m = new THREE.MeshPhysicalMaterial({
+  // Each card covers many leaves with different orientations. Give the cluster a
+  // broad highlight so a single glossy reflection cannot outline the whole card.
+  const m = new THREE.MeshStandardMaterial({
     map: tex.map, normalMap: tex.normalMap || null, alphaTest: 0.30, side: THREE.DoubleSide,
-    roughness: 0.70, metalness: 0, color: new THREE.Color(...tint), vertexColors: true,
-    clearcoat: 0.30, clearcoatRoughness: 0.28,
+    roughness: 0.88, metalness: 0, color: new THREE.Color(...tint), vertexColors: true,
   });
-  if (tex.normalMap) m.normalScale.set(0.55, 0.55);
+  if (tex.normalMap) m.normalScale.set(0.34, 0.34);
   m.name = 'tree-leaves';
   m.onBeforeCompile = (shader) => {
     windPatch(shader, windUniforms, 0.32, [0, 6]);
@@ -351,7 +374,7 @@ function makeLeafMaterial(tex, tint, windUniforms, engine, translucency = 0.55, 
 #endif` + SKY_FLOOR)
       .replace('#include <alphatest_fragment>', STOCHASTIC_ALPHATEST);
   };
-  m.customProgramCacheKey = () => 'fable-leaf-v14';
+  m.customProgramCacheKey = () => 'fable-leaf-v15';
   engine.registerMaterial(m);
   return m;
 }
@@ -593,8 +616,9 @@ export class Vegetation {
       { name: 'pine-c', species: 2, variant: 2, build: buildConifer, leafMap: leafPine, bark: this.bark.fir, tint: [0.52, 0.57, 0.42] },
     ];
     defs.forEach((def, ki) => {
-      const lod0 = def.build(makeRng(hash2(this.seed, 1000 + ki * 7)), 0, def.variant);
-      const lod1 = def.build(makeRng(hash2(this.seed, 1001 + ki * 7)), 1, def.variant);
+      const shapeSeed = hash2(this.seed, 1000 + ki * 7);
+      const lod0 = def.build(makeRng(shapeSeed), 0, def.variant);
+      const lod1 = def.build(makeRng(shapeSeed), 1, def.variant);
       const imp = bakeImpostor(renderer, { ...lod0, barkMap: def.bark.map || null, leafMap: def.leafMap.map, leafTint: new THREE.Color(...def.tint).multiplyScalar(0.88) }, 256);
       const leafMat = makeLeafMaterial(def.leafMap, def.tint, this.windUniforms, this.engine, def.species === 2 ? 0.30 : 0.62, def.species === 2 ? 0.62 : 0.40);
       const barkMat = makeBarkMaterial(def.bark, this.windUniforms, this.engine);
