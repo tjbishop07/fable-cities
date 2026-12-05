@@ -374,14 +374,18 @@ function starterBoost(emptyLots) {
 }
 
 /** One growth step of `dt` game seconds. */
-function growthStep(dt) {
+function growthStep(dt, stableLots) {
   const hours = dt / 3600;
-  const lots = currentLots();
+  const lots = stableLots ?? currentLots();
   // Live growth steps run ~15× more often than the old hourly one, and reconcile() is O(lots).
   // zones:changed already reconciles on edit; this is only the safety net for a silent mutation.
   const zv = ctxRef.world.zones ? ctxRef.world.zones.version : 0;
   reconcileAcc += dt;
-  if (zv !== lastZoneVersion || reconcileAcc >= 3600) { lastZoneVersion = zv; reconcileAcc = 0; reconcile(lots); }
+  if (zv !== lastZoneVersion || reconcileAcc >= 3600) {
+    lastZoneVersion = zv;
+    reconcileAcc = 0;
+    if (!stableLots) reconcile(lots);
+  }
   const eco = ctxRef.world.economy || {};
   const landValue = Number.isFinite(eco.landValue) ? eco.landValue : 0.4;
   const happiness = Number.isFinite(eco.happiness) ? eco.happiness : 0.6;
@@ -427,6 +431,7 @@ function growthStep(dt) {
       if (rng() < q) setLevel(b.id, b.level + 1);
     }
   }
+  return lots;
 }
 
 function advance(gameSeconds) {
@@ -436,7 +441,18 @@ function advance(gameSeconds) {
   // lurching once every 20 real seconds. Bulk (fastForward) keeps the cheap hourly step.
   const step = bulk ? BULK_STEP : LIVE_STEP;
   let guard = bulk ? 24 * 365 : 400;
-  while (growthAcc >= step && guard-- > 0) { growthStep(step); growthAcc -= step; }
+  const { world } = ctxRef;
+  let stableLots;
+  while (growthAcc >= step && guard-- > 0) {
+    const buildingVersion = world.buildings.version;
+    const zoneVersion = world.zones?.version;
+    const lots = growthStep(step, stableLots);
+    // Between synchronous bulk steps only building events can hand control back to listeners.
+    // Read the lots again after those events, zoning edits, or on the next call to advance().
+    stableLots = bulk && buildingVersion === world.buildings.version && zoneVersion === world.zones?.version
+      ? lots : undefined;
+    growthAcc -= step;
+  }
   if (guard <= 0) growthAcc = 0; // a monstrous dt (backgrounded tab) must not stall the next frames
 }
 

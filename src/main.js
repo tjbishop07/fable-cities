@@ -129,7 +129,7 @@ async function boot() {
     setLoading(0.92, 'Building city');
     try {
       const { buildDemoCity } = await import('./demo/DemoCity.js');
-      await buildDemoCity(ctx);
+      await buildDemoCity(ctx, setLoading);
       ctx.moduleStatus.demo = { ok: true };
     } catch (err) {
       console.error('[main] demo city failed', err);
@@ -149,8 +149,9 @@ async function boot() {
     }
   }
   debug.setCamera(config.cam, true) || debug.setCamera('city', true);
-  setLoading(1, 'Ready');
+  setLoading(0.99, 'Preparing first view');
   await debug.waitStable(2);
+  setLoading(1, 'Ready');
   document.getElementById('loading')?.classList.add('hidden');
   debug.ready = true;
   events.emit('game:ready');
