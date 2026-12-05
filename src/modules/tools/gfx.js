@@ -242,7 +242,7 @@ void main() {
     // coverage disc: a whisper of colour inside, a soft halo and a hot rim at the radius
     float r = vUv.x;
     float aa = max(fwidth(r), 0.0012);
-    float body = 0.030 * smoothstep(1.02, 0.20, r) * mix(1.0, 0.30, uNight);
+    float body = 0.030 * (1.0 - smoothstep(0.20, 1.02, r)) * mix(1.0, 0.30, uNight);
     float halo = smoothstep(0.55, 0.995, r) * 0.17 * mix(1.0, 0.45, uNight);
     float rim = 1.0 - smoothstep(0.0, aa * 4.0, abs(r - 0.995));
     float pulse = exp(-pow((r - fract(uTime * 0.20)) * 11.0, 2.0)) * 0.13;
@@ -291,7 +291,7 @@ export class FillLayer {
       polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -6,
       side: THREE.DoubleSide,
     });
-    this.material.customProgramCacheKey = () => 'tools-fill-v1';
+    this.material.customProgramCacheKey = () => 'tools-fill-v2';
     this.mesh = new THREE.Mesh(g, this.material);
     this.mesh.frustumCulled = false;
     this.mesh.renderOrder = renderOrder;

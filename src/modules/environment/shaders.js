@@ -238,7 +238,7 @@ void main() {
   vec3 color;
   if (rd.y < -0.002) {
     // below the horizon: distant haze (main pass) or lit ground (reflection probe)
-    if (envMode) color = mix(uHorizonColor, uGroundRadiance, smoothstep(0.0, -0.22, rd.y));
+    if (envMode) color = mix(uHorizonColor, uGroundRadiance, smoothstep(0.0, 0.22, -rd.y));
     else color = uHorizonColor;
     fragColor = vec4(color, 1.0);
     return;
@@ -661,7 +661,7 @@ void main() {
       vec2 puv = pc.xy / pc.w * 0.5 + 0.5;
       if (puv.x > 0.0 && puv.x < 1.0 && puv.y > 0.0 && puv.y < 1.0) {
         vec4 hist = texture(uHistory, puv);
-        vec2 edge = smoothstep(0.0, 0.03, puv) * smoothstep(1.0, 0.97, puv);
+        vec2 edge = smoothstep(0.0, 0.03, min(puv, 1.0 - puv));
         // exponential history (jumps in time / weather reset it from the CPU side)
         float w = uHistoryWeight * edge.x * edge.y;
         cur = mix(cur, hist, w);
