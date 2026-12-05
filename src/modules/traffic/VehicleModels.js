@@ -2,8 +2,8 @@
  * traffic — procedural vehicle bodies.
  *
  * Each type is a lofted shell (rounded-rectangle cross sections swept along +Z = forward) plus a
- * separate lofted greenhouse, with glass / paint / trim / lamps decided per vertex from position
- * and normal. That keeps a whole car in ONE geometry so the fleet renders from a single
+ * separate cabin with outlined glass and pillars. Surface attributes distinguish paint, glass, trim
+ * and lamps. That keeps a whole car in ONE geometry so the fleet renders from a single
  * InstancedMesh, while still giving real windscreens, side glass with A/B/C pillars, circular
  * wheel arches, bumpers, mirrors, lamps and indicators.
  *
@@ -11,18 +11,16 @@
  * With +Z forward and +Y up the vehicle's LEFT side is +X (Three.js right-handed convention).
  */
 import { MeshBuilder, lin } from './Geometry.js';
+import { buildCarCabin } from '../../shared/carCabin.js';
 
 const smooth = (e0, e1, x) => {
   const t = Math.min(1, Math.max(0, (x - e0) / (e1 - e0 || 1e-6)));
   return t * t * (3 - 2 * t);
 };
-const clamp01 = (x) => (x < 0 ? 0 : x > 1 ? 1 : x);
 
 // ---------------------------------------------------------------- shared surface styles
 // `cls` is the flat surface class the vehicle shader reads (see materials.js CLS). It pins the
-// specular response per MATERIAL_TARGET.md instead of letting a lofted quad interpolate a
-// windscreen into the pillar beside it. Glass is a neutral dark tint at roughness 0.06 — it is
-// allowed to reflect the sky and nothing else, and it is NEVER the body colour.
+// specular response for glass, paint, lamps and trim. Automotive glass uses a neutral tint.
 const G = 2, GB = 3, MET = 4, RUB = 5, LMP = 6;
 const GLASS = { color: lin(0x0e1216), metal: 0.0, rough: 0.06, cls: G };
 const GLASS_DARK = { color: lin(0x0a0d11), metal: 0.0, rough: 0.06, cls: G };
@@ -83,19 +81,19 @@ export const VEHICLE_SPECS = {
   sedan: {
     id: 'sedan', kind: 'car', len: 4.62, wid: 1.82, fo: 0.86, ro: 1.06, wheelR: 0.325, wheelW: 0.215,
     sill: 0.295, belt: 0.985, roof: 1.465, nose: 0.855, tail: 0.965,
-    wsBase: 1.10, roofF: 0.42, roofR: -0.92, blBase: -1.52,
+    wsBase: 1.16, roofF: 0.40, roofR: -0.69, blBase: -1.58,
     archR: 1.34, archTop: 2.12, weight: 0.42, vmax: 1.02, mirrors: true, plateY: 0.44,
   },
   hatchback: {
     id: 'hatchback', kind: 'car', len: 4.05, wid: 1.76, fo: 0.80, ro: 0.70, wheelR: 0.305, wheelW: 0.20,
     sill: 0.285, belt: 0.975, roof: 1.505, nose: 0.845, tail: 1.045,
-    wsBase: 0.98, roofF: 0.30, roofR: -1.00, blBase: -1.38,
+    wsBase: 0.98, roofF: 0.32, roofR: -1.24, blBase: -1.75,
     archR: 1.34, archTop: 2.12, weight: 0.20, mirrors: true, plateY: 0.44, hatch: true,
   },
   suv: {
     id: 'suv', kind: 'car', len: 4.80, wid: 1.94, fo: 0.90, ro: 1.08, wheelR: 0.375, wheelW: 0.245,
     sill: 0.400, belt: 1.135, roof: 1.795, nose: 1.010, tail: 1.175,
-    wsBase: 1.06, roofF: 0.34, roofR: -1.14, blBase: -1.60,
+    wsBase: 1.13, roofF: 0.44, roofR: -1.57, blBase: -2.01,
     archR: 1.36, archTop: 2.08, weight: 0.20, mirrors: true, cladding: true, plateY: 0.55, vmax: 0.98,
   },
   van: {
@@ -110,7 +108,7 @@ export const VEHICLE_SPECS = {
   },
   bus: {
     id: 'bus', kind: 'bus', len: 11.80, wid: 2.55, fo: 2.35, ro: 2.95, wheelR: 0.505, wheelW: 0.285,
-    roof: 3.12, floor: 0.60, winLo: 1.44, winHi: 2.42, doorsZ: [3.55, -1.55],
+    roof: 3.12, floor: 0.60, winLo: 1.44, winHi: 2.42, doorBays: [[-2.03, -1.07], [4.24, 5.0]],
     weight: 0.03, dualRear: true, vmax: 0.78,
   },
 };
@@ -229,59 +227,11 @@ function carShell(b, spec, res, M, detail) {
   return { ...pr, lampY, tailY, bumperTop };
 }
 
-function carCanopy(b, spec, res, M, detail) {
-  const pr = carProfile(spec);
-  const { hw0, halfw } = pr;
-  const z0 = spec.blBase, z1 = spec.wsBase;
-  const roofY = (z) => {
-    if (z >= spec.roofR && z <= spec.roofF) return spec.roof;
-    if (z > spec.roofF) return spec.belt + 0.01 + (spec.roof - spec.belt - 0.01) * (1 - smooth(spec.roofF, z1, z));
-    return spec.belt + 0.01 + (spec.roof - spec.belt - 0.01) * (1 - smooth(spec.roofR, z0, z));
-  };
-  const taper = (z) => {
-    if (z > spec.roofF) return 0.955 - 0.16 * smooth(spec.roofF, z1, z);
-    if (z < spec.roofR) return 0.955 - 0.16 * smooth(spec.roofR, z0, z);
-    return 0.955;
-  };
-  const zs = [];
-  for (let i = 0; i < M; i++) zs.push(z0 + (z1 - z0) * (i / (M - 1)));
-  for (const k of [spec.roofF, spec.roofR, spec.roofF + 0.16, spec.roofR - 0.16]) if (k > z0 && k < z1) zs.push(k);
-  zs.sort((a, b2) => a - b2);
-  const uniq = [zs[0]];
-  for (let i = 1; i < zs.length; i++) if (zs[i] - uniq[uniq.length - 1] > 0.03) uniq.push(zs[i]);
-
-  const shoulder = 0.085 * hw0;
-  const glassTop = spec.roof - 0.075;
-  // rows pinned to the window rubber, the glass band and the roof edge
-  const rows = detail
-    ? [spec.belt + 0.020, spec.belt + 0.062,
-      spec.belt + (glassTop - spec.belt) * 0.40, spec.belt + (glassTop - spec.belt) * 0.72, glassTop]
-    : [spec.belt + 0.055, spec.belt + (glassTop - spec.belt) * 0.62];
-  const secs = uniq.map((z) => ({
-    z, hw: (halfw(z) - shoulder) * taper(z), y0: spec.belt - 0.13, y1: roofY(z),
-    rt: 0.20 * hw0, rb: 0.030, ys: rows,
-  }));
-  const zB = (spec.roofF + spec.roofR) * 0.5 + 0.34;      // B-pillar
-  b.loft(secs, {
-    res,
-    style: (x, y, z, nx, ny, nz) => {
-      const tY = clamp01((y - spec.belt) / (spec.roof - spec.belt));
-      if (y < spec.belt + 0.028) return PAINT;                            // shoulder, hidden in the body
-      if (ny > 0.62 && y > glassTop - 0.012) return PAINT;                // roof panel
-      // slanted A / C pillar boundaries: vertical at the roof, raked at the beltline
-      const zA = spec.roofF + (z1 - spec.roofF) * (1 - tY) * 0.62;
-      const zC = spec.roofR - (spec.roofR - z0) * (1 - tY) * 0.58;
-      if (nz > 0.30 && z > spec.roofF - 0.02) return y > spec.belt + 0.062 ? GLASS : SEAL;   // windscreen
-      if (nz < -0.30 && z < spec.roofR + 0.02) return y > spec.belt + 0.062 ? GLASS : SEAL;  // backlight
-      if (Math.abs(nx) > 0.34) {
-        if (z > zA || z < zC) return PAINT;                               // A / C pillar
-        if (Math.abs(z - zB) < 0.055) return PAINT;                       // B-pillar
-        if (y < spec.belt + 0.058) return SEAL;                           // window rubber
-        return GLASS;
-      }
-      return PAINT;
-    },
-    capStyle: () => PAINT,
+function carCanopy(b, spec) {
+  const styles = { paint: PAINT, glass: GLASS, trim: SEAL };
+  buildCarCabin(spec, (finish, corners) => {
+    const ids = corners.map(({ p, n }) => b.vert(p.x, p.y, p.z, n.x, n.y, n.z, styles[finish]));
+    b.quad(...ids);
   });
 }
 
@@ -350,17 +300,36 @@ function carDetails(b, spec, ctx, lod) {
   b.box(0, spec.sill * 0.52, 0, spec.wid * 0.84, 0.08, spec.len * 0.78, RUBBER);
 }
 
-/** Far LOD: static wheel blocks baked into the body so the fleet needs no wheel instances. */
+/** Distant wheels are baked into the body. Only the outward face and tread are visible. */
 function bakeWheels(b, spec, axles) {
-  const TYRE = { color: lin(0x141619), metal: 0.0, rough: 0.90, cls: 5 };
-  const hw = spec.wid * 0.5 - spec.wheelW * 0.5 - 0.012;
+  const sides = 8, r = spec.wheelR;
+  const hw = spec.wid * 0.5 - 0.012;
   for (const ax of axles) {
-    for (const sx of [-1, 1]) {
-      b.box(sx * hw, spec.wheelR, ax.z, spec.wheelW, spec.wheelR * 1.94, spec.wheelR * 1.94, TYRE);
+    for (const sign of [-1, 1]) {
+      const outside = sign * hw, inside = sign * (hw - spec.wheelW);
+      const inner = [], outer = [], face = [];
+      for (let i = 0; i < sides; i++) {
+        const angle = i * Math.PI * 2 / sides;
+        const ny = Math.cos(angle), nz = Math.sin(angle);
+        const y = r * (1 + ny), z = ax.z + r * nz;
+        inner.push(b.vert(inside, y, z, 0, ny, nz, RUBBER));
+        outer.push(b.vert(outside, y, z, 0, ny, nz, RUBBER));
+        face.push(b.vert(outside, y, z, sign, 0, 0, RUBBER));
+      }
+      const hub = b.vert(outside, r, ax.z, sign, 0, 0, TRIM);
+      for (let i = 0; i < sides; i++) {
+        const j = (i + 1) % sides;
+        if (sign > 0) {
+          b.quad(inner[i], inner[j], outer[j], outer[i]);
+          b.tri(hub, face[i], face[j]);
+        } else {
+          b.quad(inner[i], outer[i], outer[j], inner[j]);
+          b.tri(hub, face[j], face[i]);
+        }
+      }
     }
   }
 }
-
 
 /** A rear lamp cluster on a recessed dark panel: brake / indicator / reverse in one housing.
  *  Rear-facing only (−Z), so the housing is sunk towards +Z, *behind* the lenses. */
@@ -394,19 +363,20 @@ function vanShell(b, spec, res, M, lod) {
   const roofY = (z) => spec.roof - (spec.roof - spec.belt - 0.02) * smooth(wsZ0 + 0.10, hz - 0.10, z) - 0.09 * smooth(-hz * 0.90, -hz, z);
   const zs = [];
   for (let i = 0; i < M; i++) zs.push(-hz + L * (i / (M - 1)));
-  for (const a of axles) zs.push(a.z - archR + 0.012, a.z - archR * 0.66, a.z, a.z + archR * 0.66, a.z + archR - 0.012);
+  for (const a of axles) {
+    zs.push(a.z - archR, a.z, a.z + archR);
+    if (lod === 0) zs.push(a.z - archR * 0.66, a.z + archR * 0.66);
+  }
   zs.push(wsZ0, cabEnd, hz - 0.14);
   zs.sort((a, b2) => a - b2);
   const uniq = [-hz];
   for (const z of zs) if (z > uniq[uniq.length - 1] + 0.025 && z < hz - 0.01) uniq.push(z);
   uniq.push(hz);
-  const vrows = lod === 0
-    ? [spec.belt + 0.02, spec.belt + 0.09, spec.belt + 0.42, spec.belt + 0.72, spec.belt + 0.80]
-    : [spec.belt + 0.09, spec.belt + 0.72];
+  const vrows = [spec.belt - 0.03, spec.belt + 0.03, spec.belt + 0.09, spec.belt + 0.75];
   const secs = uniq.map((z) => ({ z, hw: halfw(z), y0: archY(z), y1: roofY(z), rt: 0.24 * hw0, rb: 0.15 * hw0, ys: vrows }));
   b.loft(secs, {
     res,
-    style: (x, y, z, nx, ny, nz) => {
+    panelStyle: (x, y, z, nx, ny, nz) => {
       const ay = archY(z);
       if (ay > spec.sill + 0.012 && y < ay + 0.05) return TRIM;
       if (y < spec.sill + 0.05) return SHADOW;
@@ -415,19 +385,16 @@ function vanShell(b, spec, res, M, lod) {
       // windscreen: the raked front face above the bonnet line
       if (z > wsZ0 - 0.06 && y > spec.belt + 0.04 && nz > 0.22) return GLASS;
       // cab side windows
-      if (z > cabEnd - 0.05 && z < wsZ0 + 0.20 && y > spec.belt + 0.08 && y < spec.belt + 0.75 && Math.abs(nx) > 0.5) return GLASS;
-      // rear doors get a small window band
-      if (z < -hz + 0.14 && nz < -0.4 && y > spec.roof - 1.05 && y < spec.roof - 0.42 && Math.abs(x) < hw0 * 0.78) return GLASS_DARK;
+      if (z > cabEnd && z < wsZ0 && y > spec.belt + 0.08 && y < spec.belt + 0.75 && Math.abs(nx) > 0.5) return GLASS;
       if (y < spec.belt + 0.06 && y > spec.belt - 0.06) return TRIM;   // waist rub strip
       return y > spec.belt ? PAINT2 : PAINT;
     },
-    capStyle: (x, y, z, nx, ny, nz) => {
-      if (y < spec.belt * 0.44) return BUMPER;
-      if (nz > 0 && Math.abs(x) < hw0 * 0.36 && y < spec.belt * 0.80) return GRILLE;
-      if (nz > 0 && y > spec.belt + 0.04) return GLASS;
-      return PAINT;
-    },
+    capStyle: (x, y, z, nx, ny, nz) => nz < 0 ? PAINT2 : PAINT,
   });
+  b.box(0, spec.belt * 0.67, hz + 0.008, hw0 * 0.75, 0.15, 0.016, f => f === 4 && GRILLE);
+  for (const sx of [-1, 1]) {
+    b.box(sx * hw0 * 0.40, spec.roof - 0.74, -hz - 0.008, hw0 * 0.66, 0.56, 0.016, f => f === 5 && GLASS_DARK);
+  }
   const fhw = halfw(hz - 0.14);
   const lampY = spec.belt * 0.68;
   for (const sx of [-1, 1]) {
@@ -448,11 +415,12 @@ function vanShell(b, spec, res, M, lod) {
       b.box(sx * (halfw(wsZ0) + 0.075), spec.belt + 0.36, wsZ0 - 0.06, 0.10, 0.24, 0.085, TRIM);
       b.box(sx * (halfw(cabEnd + 0.30) - 0.012), spec.belt + 0.02, cabEnd + 0.30, 0.032, 0.036, 0.155, CHROME);
       // sliding-door seams and a waist crease: the van flank was one blank white panel
-      const sdz = cabEnd + 0.62;
+      const sdz = cabEnd - 0.04;
       b.box(sx * (halfw(sdz) - 0.004), (spec.belt + spec.roof) * 0.5 - 0.10, sdz, 0.014, spec.roof - spec.belt - 0.42, 0.022, SEAL);
       b.box(sx * (halfw(-1.2) - 0.004), (spec.belt + spec.roof) * 0.5 - 0.10, -1.2, 0.014, spec.roof - spec.belt - 0.42, 0.022, SEAL);
       b.box(sx * (halfw(-hz + 0.30) - 0.004), (spec.belt + spec.roof) * 0.5 - 0.10, -hz + 0.30, 0.014, spec.roof - spec.belt - 0.42, 0.022, SEAL);
-      b.box(sx * (halfw(-0.3) - 0.006), spec.belt + 0.62, -0.3, 0.020, 0.030, spec.len * 0.52, SEAL);
+      const railStart = -hz + 0.30, railEnd = sdz;
+      b.box(sx * (hw0 - 0.006), spec.belt + 0.62, (railStart + railEnd) * 0.5, 0.020, 0.030, railEnd - railStart, SEAL);
     }
     b.box(0, spec.roof + 0.035, -hz * 0.30, hw0 * 0.66, 0.07, 0.5, TRIM);
   }
@@ -484,10 +452,11 @@ function truckShell(b, spec, res, M, lod) {
     const d = Math.abs(z - axles[0].z) / archR;
     return d < 1 ? skirt + (archTop - skirt) * Math.sqrt(1 - d * d) : skirt;
   };
-  const rows = [1.02, 1.58, 1.64, 2.30];
+  const rows = [1.05, 1.64, spec.cabRoof - 0.28];
   const zks = [];
   for (let i = 0; i < CM; i++) zks.push(cz0 + (cz1 - cz0) * (i / (CM - 1)));
-  zks.push(axles[0].z - archR + 0.02, axles[0].z, axles[0].z + archR - 0.02);
+  zks.push(cz0 + (cz1 - cz0) * 0.34, cz1 - 0.14);
+  zks.push(axles[0].z - archR, axles[0].z, axles[0].z + archR);
   zks.sort((a, b2) => a - b2);
   const cu = [cz0];
   for (const z of zks) if (z > cu[cu.length - 1] + 0.04 && z < cz1 - 0.02) cu.push(z);
@@ -501,28 +470,28 @@ function truckShell(b, spec, res, M, lod) {
   const wsT = 0.72;
   b.loft(cabSecs, {
     res,
-    style: (x, y, z, nx, ny, nz) => {
+    panelStyle: (x, y, z, nx, ny, nz) => {
       const t = (z - cz0) / (cz1 - cz0);
       const ay = archY(z);
       if (ay > skirt + 0.02 && y < ay + 0.06) return ARCH;
       if (y < skirt + 0.10) return SHADOW;
       if (y < 1.05 && t > 0.86) return BUMPER;
       if (nz > 0.30 && t > wsT && y > 1.60 && y < spec.cabRoof - 0.16) return GLASS;
-      if (Math.abs(nx) > 0.55 && t > 0.34 && y > 1.64 && y < spec.cabRoof - 0.28) return GLASS;
+      if (Math.abs(nx) > 0.55 && t > 0.34 && z < cz1 - 0.14 && y > 1.64 && y < spec.cabRoof - 0.28) return GLASS;
       if (nz > 0.4 && y > 1.05 && y < 1.58 && Math.abs(x) < hw0 * 0.7) return GRILLE;
       return PAINT;
     },
-    capStyle: (x, y, z, nx, ny, nz) => (y < 1.05 ? BUMPER : (nz > 0 && y > 1.62 ? GLASS : PAINT)),
+    capStyle: () => PAINT,
   });
+  b.box(0, 2.02, cz1 + 0.008, hw0 * 1.54, 0.72, 0.016, f => f === 4 && GLASS);
   // --- cargo box
-  const boxSecs = [];
-  for (let i = 0; i < 4; i++) {
-    const z = bz0 + (bz1 - bz0) * (i / 3);
-    boxSecs.push({ z, hw: hw0 * 0.995, y0: spec.boxBottom, y1: spec.boxTop, rt: 0.13, rb: 0.05 });
-  }
+  const boxSecs = [bz0, bz1].map(z => ({
+    z, hw: hw0 * 0.995, y0: spec.boxBottom, y1: spec.boxTop, rt: 0.13, rb: 0.05,
+    ys: [spec.boxBottom + 0.15],
+  }));
   b.loft(boxSecs, {
     res,
-    style: (x, y, z, nx, ny, nz) => {
+    panelStyle: (x, y, z, nx, ny, nz) => {
       if (y < spec.boxBottom + 0.15) return TRIM;
       if (ny > 0.6) return CARGO_RIB;
       return PAINT2;
@@ -561,7 +530,44 @@ function truckShell(b, spec, res, M, lod) {
 
 // ---------------------------------------------------------------- bus
 
-function busShell(b, spec, res, M, lod) {
+/** Fill the openings in the flat sides with flush, outward-facing glass and pillars. */
+function busSideWindows(b, spec, sideEnd) {
+  for (const side of [-1, 1]) {
+    const panel = (lo, hi, finish, bottom = spec.winLo) => {
+      const x = side * spec.wid * 0.5;
+      const corners = [[bottom, lo], [spec.winHi, lo], [spec.winHi, hi], [bottom, hi]];
+      if (side < 0) corners.reverse();
+      b.quad(...corners.map(([y, z]) => b.vert(x, y, z, side, 0, 0, finish)));
+    };
+    const windows = (lo, hi) => {
+      if (hi <= lo) return;
+      const count = Math.max(1, Math.round((hi - lo) / 1.64));
+      const step = (hi - lo) / count;
+      let start = lo;
+      for (let i = 0; i < count; i++) {
+        const z = lo + i * step;
+        panel(start, z + 0.07, PAINT);
+        panel(z + 0.07, z + step - 0.07, GLASS_BUS);
+        start = z + step - 0.07;
+      }
+      panel(start, hi, PAINT);
+    };
+    let start = -sideEnd;
+    if (side < 0) {
+      for (const [lo, hi] of spec.doorBays) {
+        windows(start, lo);
+        const mid = (lo + hi) * 0.5, bottom = spec.floor + 0.12;
+        panel(lo, mid - 0.04, GLASS_BUS_D, bottom);
+        panel(mid - 0.04, mid + 0.04, SEAL, bottom);
+        panel(mid + 0.04, hi, GLASS_BUS_D, bottom);
+        start = hi;
+      }
+    }
+    windows(start, sideEnd);
+  }
+}
+
+function busShell(b, spec, res, lod) {
   const axles = axlesOf(spec);
   const hw0 = spec.wid * 0.5;
   const L = spec.len, hz = L * 0.5;
@@ -572,47 +578,41 @@ function busShell(b, spec, res, M, lod) {
     for (const a of axles) { const d = Math.abs(z - a.z) / archR; if (d < 1) m = Math.max(m, Math.sqrt(1 - d * d)); }
     return skirt + (archTop - skirt) * m;
   };
-  // rows pinned to the skirt line and both edges of the window band
-  const rows = lod === 0
-    ? [spec.floor + 0.02, spec.winLo - 0.03, spec.winLo + 0.03,
-      (spec.winLo + spec.winHi) * 0.5, spec.winHi - 0.03, spec.winHi + 0.03]
-    : [spec.winLo + 0.03, spec.winHi - 0.03];
-  const zs = [];
-  for (let i = 0; i < M; i++) zs.push(-hz + L * (i / (M - 1)));
+  const rows = [spec.floor + 0.12, spec.winLo - 0.16, spec.winLo, spec.winHi];
+  if (lod === 0) rows.unshift(spec.floor);
+  // The straight portion of each flank is one strip. Its windows and pillars are tiled below.
+  const sideEnd = hz - 0.90;
+  const zs = new Set([-hz, -sideEnd, sideEnd, hz, ...spec.doorBays.flat()]);
+  if (lod === 0) { zs.add(-hz + 0.45); zs.add(hz - 0.45); }
   for (const a of axles) {
-    if (lod === 0) zs.push(a.z - archR + 0.02, a.z - archR * 0.6, a.z, a.z + archR * 0.6, a.z + archR - 0.02);
-    else zs.push(a.z - archR + 0.03, a.z, a.z + archR - 0.03);
+    for (const offset of [-archR, 0, archR]) zs.add(a.z + offset);
+    if (lod === 0) { zs.add(a.z - archR * 0.6); zs.add(a.z + archR * 0.6); }
   }
-  if (lod === 0) for (const dz of spec.doorsZ) zs.push(dz - 0.56, dz - 0.48, dz + 0.48, dz + 0.56);
-  zs.sort((a, b2) => a - b2);
-  const uniq = [-hz];
-  for (const z of zs) if (z > uniq[uniq.length - 1] + 0.03 && z < hz - 0.02) uniq.push(z);
-  uniq.push(hz);
+  const uniq = [...zs].sort((a, b) => a - b);
   const secs = uniq.map((z) => {
     const tf = smooth(hz - 0.9, hz, z), tr = smooth(-hz + 0.9, -hz, z);
     const hw = hw0 * (1 - 0.055 * tf * tf - 0.05 * tr * tr);
     const roof = spec.roof - 0.14 * tf * tf - 0.10 * tr * tr;
     return { z, hw, y0: archY(z), y1: roof, rt: 0.30, rb: 0.16, ys: rows };
   });
-  const isDoor = (z) => { for (const dz of spec.doorsZ) if (Math.abs(z - dz) < 0.52) return true; return false; };
-  const pillarAt = (z) => { const p = ((z + hz) / 1.72) % 1; return p < 0.085 || p > 0.945; };
   b.loft(secs, {
     res,
-    style: (x, y, z, nx, ny, nz) => {
+    panelStyle: (x, y, z, nx, ny, nz) => {
       const ay = archY(z);
       if (ay > skirt + 0.02 && y < ay + 0.06) return ARCH;
       if (y < spec.floor) return SHADOW;                                   // skirt
-      if (y < spec.winLo - 0.03 && (z > hz - 0.62 || z < -hz + 0.5)) return BUMPER;
-      if (Math.abs(nx) > 0.5 && isDoor(z) && y > spec.floor + 0.06 && y < spec.winHi) return GLASS_BUS_D;
-      if (nz > 0.35 && z > hz - 0.62 && y > spec.winLo - 0.30 && y < spec.winHi + 0.24) return GLASS_BUS;
-      if (nz < -0.35 && z < -hz + 0.52 && y > spec.winLo && y < spec.winHi) return GLASS_BUS;
-      if (Math.abs(nx) > 0.5 && y > spec.winLo && y < spec.winHi && z < hz - 0.62 && z > -hz + 0.5 && !pillarAt(z)) return GLASS_BUS;
+      if (y < spec.floor + 0.12 && (z > hz - 0.62 || z < -hz + 0.5)) return BUMPER;
+      if (y < spec.winHi && Math.abs(z) < sideEnd) {
+        if (y > spec.winLo) return null;
+        if (x < 0 && y > spec.floor + 0.12 && spec.doorBays.some(([lo, hi]) => z > lo && z < hi)) return null;
+      }
       // livery: a second-colour band under the window line so a fleet is not six white slabs
       if (y > spec.floor + 0.12 && y < spec.winLo - 0.16) return PAINT2;
       return PAINT;
     },
-    capStyle: (x, y, z, nx, ny, nz) => (y < spec.winLo - 0.20 ? BUMPER : PAINT),
+    capStyle: () => PAINT,
   });
+  busSideWindows(b, spec, sideEnd);
   // windscreen and rear window as flat panels on the end caps
   b.box(0, (spec.winLo + spec.winHi) * 0.5 + 0.08, hz - 0.018, hw0 * 1.72, spec.winHi - spec.winLo + 0.46, 0.07,
     (f) => (f === 4 ? GLASS : TRIM));
@@ -629,7 +629,7 @@ function busShell(b, spec, res, M, lod) {
   }
   // rear apron: engine louvres, bumper bar, plate and a hatch seam
   b.box(0, spec.floor + 0.30, -hz - 0.012, hw0 * 1.10, 0.44, 0.05, LOUVRE);
-  for (let i = 0; i < 3; i++) {
+  if (lod === 0) for (let i = 0; i < 3; i++) {
     b.box(0, spec.floor + 0.16 + i * 0.14, -hz - 0.038, hw0 * 1.12, 0.045, 0.03, TRIM);
   }
   b.box(0, spec.floor - 0.06, -hz - 0.040, spec.wid * 0.96, 0.26, 0.14, BUMPER);
@@ -640,16 +640,7 @@ function busShell(b, spec, res, M, lod) {
     b.box(0, spec.winLo + 0.14, -hz - 0.055, 0.035, 0.60, 0.035, TRIM);            // rear wiper
     b.box(0, spec.roof + 0.02, -hz + 0.30, hw0 * 0.5, 0.10, 0.30, TRIM);           // rear roof vent
   }
-  // Interior: without it the glass is a void and the bus reads as a black hole at night. A dull
-  // panel behind the windows, a row of seat backs and a ceiling strip that lights up after dark.
-  b.box(0, (spec.winLo + spec.winHi) * 0.5, 0, hw0 * 1.45, spec.winHi - spec.winLo, L * 0.94,
-    { color: lin(0x565c62), metal: 0.0, rough: 0.85 });
-  if (lod === 0) {
-    for (let i = -3; i <= 3; i++) {
-      b.box(0, spec.winLo + 0.24, i * 1.3, hw0 * 1.5, 0.42, 0.14, { color: lin(0x2f4258), metal: 0, rough: 0.85 });
-    }
-  }
-  b.box(0, spec.winHi - 0.05, 0, hw0 * 1.4, 0.06, L * 0.80, { color: lin(0xf4e8cf), metal: 0, rough: 0.7, light: 4 });
+  // The opaque saloon panes carry their own night glow.
   if (lod === 0) b.box(0, spec.roof + 0.07, -hz * 0.22, hw0 * 0.9, 0.16, 1.6, TRIM);   // roof HVAC
   b.box(0, spec.floor * 0.44, 0, spec.wid * 0.86, 0.08, L * 0.86, RUBBER);
   if (lod !== 0) bakeWheels(b, spec, axles);
@@ -667,14 +658,14 @@ export function buildVehicleGeometry(id, lod = 0) {
   const res = RES[lod], M = SECTIONS[lod];
   if (spec.kind === 'car') {
     const ctx = carShell(b, spec, res, M, lod === 0);
-    carCanopy(b, spec, res, lod === 0 ? 9 : 4, lod === 0);
+    carCanopy(b, spec);
     carDetails(b, spec, ctx, lod);
   } else if (spec.kind === 'box') {
     vanShell(b, spec, res, M + 1, lod);
   } else if (spec.kind === 'truck') {
     truckShell(b, spec, res, M, lod);
   } else {
-    busShell(b, spec, res, M + 2, lod);
+    busShell(b, spec, res, lod);
   }
   return b.geometry();
 }
@@ -748,7 +739,7 @@ export function buildWheelGeometry(lod = 0) {
     const rShoulder = 0.955, rTread = 1.0;
     const shL = ring(-wx, rShoulder, tyre, 0, 1), trL = ring(-wx * 0.80, rTread, tread, 0, 1);
     const trR = ring(wx * 0.80, rTread, tread, 0, 1), shR = ring(wx, rShoulder, tyre, 0, 1);
-    band(shL, trL, false); band(trL, trR, false); band(trR, shR, false);
+    band(shL, trL, true); band(trL, trR, true); band(trR, shR, true);
     for (const sx of [-1, 1]) {
       const x = sx * wx, nx = sx;
       // sidewall: shoulder -> lettering step -> bead

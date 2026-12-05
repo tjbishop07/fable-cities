@@ -70,7 +70,8 @@ float roadFilm = 0.0;
 diffuseColor.rgb = mix(diffuseColor.rgb, vPaint, vSurf.x);
 diffuseColor.rgb = mix(diffuseColor.rgb, vPaint2, vSurf.y);
 if (vCls > 1.5 && vCls < 3.5) {
-  diffuseColor.rgb = (vCls < 2.5) ? vec3(0.0105, 0.0125, 0.0155) : vec3(0.0135, 0.0160, 0.0195);
+  // A lighter tint keeps the saloon panes distinct from the dark door seals in daylight.
+  diffuseColor.rgb = (vCls < 2.5) ? vec3(0.0105, 0.0125, 0.0155) : vec3(0.046, 0.068, 0.080);
 } else if (vCls > 0.5 && vCls < 1.5) {
   // road film: spray off the wheels dulls and darkens the sills and the lower doors
   roadFilm = 1.0 - smoothstep(0.14, 0.62, vLocalY);
@@ -126,7 +127,7 @@ float roughnessFactor = clamp(vSurf.w, 0.03, 1.0);
 float metalnessFactor = vSurf.z;
 float envBoost = 1.0;
 if (vCls > 1.5 && vCls < 3.5) {          // glazing: a sharp, dark, sky-reflecting pane
-  roughnessFactor = 0.06; metalnessFactor = 0.0; envBoost = 1.85;
+  roughnessFactor = 0.14; metalnessFactor = 0.0; envBoost = 0.72;
 } else if (vCls > 0.5 && vCls < 1.5) {   // body paint under a clearcoat
   roughnessFactor = mix(0.30, 0.52, roadFilm * 0.65);
   metalnessFactor = 0.0;
@@ -174,7 +175,7 @@ export function createVehicleMaterial(engine) {
     emissive: 0x000000, dithering: true,
   });
   mat.name = 'traffic/vehicle_paint';
-  mat.customProgramCacheKey = () => 'traffic-vehicle-v7';
+  mat.customProgramCacheKey = () => 'traffic-vehicle-v8';
   mat.onBeforeCompile = (shader) => {
     patchSurface(shader);
     shader.fragmentShader = shader.fragmentShader.replace(

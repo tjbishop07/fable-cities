@@ -90,7 +90,7 @@ export class MeshBuilder {
     }
     for (let i = 0; i < sides; i++) {
       const j = (i + 1) % sides;
-      this.quad(ring0[i], ring1[i], ring1[j], ring0[j]);
+      this.quad(ring0[i], ring0[j], ring1[j], ring1[i]);
     }
     if (capStyle) {
       const c1 = this.vert(x1, 0, 0, 1, 0, 0, capStyle);
@@ -113,6 +113,8 @@ export class MeshBuilder {
    * Loft a chain of rounded-rectangle cross sections along +Z.
    * sections: [{ z, hw, y0, y1, rt, rb }] ordered by increasing z.
    * style(x,y,z, nx,ny,nz, u, k) → per-vertex style.
+   * Alternatively, panelStyle(x,y,z, nx,ny,nz) selects one finish at each quad centre.
+   * Return null to leave an opening. Use capStyle for the flat ends.
    */
   loft(sections, opts = {}) {
     const N = opts.res || { nb: 2, ns: 2, nt: 3 };
@@ -139,28 +141,32 @@ export class MeshBuilder {
         if (!n[0] && !n[1] && !n[2]) n = [p[0] || 0.001, p[1] - cy, 0];
         n = norm(n);
         const u = M > 1 ? i / (M - 1) : 0;
-        row.push(this.vert(p[0], p[1], p[2], n[0], n[1], n[2], styleFn(p[0], p[1], p[2], n[0], n[1], n[2], u, k / P, sections[i])));
+        if (opts.panelStyle) row.push({ p, n, ids: new Map() });
+        else row.push(this.vert(...p, ...n, styleFn(...p, ...n, u, k / P, sections[i])));
       }
       grid.push(row);
     }
     for (let i = 0; i < M - 1; i++) {
       for (let k = 0; k < P; k++) {
         const k2 = (k + 1) % P;
-        this.quad(grid[i][k], grid[i][k2], grid[i + 1][k2], grid[i + 1][k]);
+        const corners = [grid[i][k], grid[i][k2], grid[i + 1][k2], grid[i + 1][k]];
+        if (opts.panelStyle) this.loftPanel(corners, opts.panelStyle);
+        else this.quad(...corners);
       }
     }
     if (opts.caps !== false) {
+      const capStyle = opts.capStyle || styleFn || opts.panelStyle;
       for (const end of [0, M - 1]) {
         const front = end === M - 1;
         const nz = front ? 1 : -1;
         const sec = sections[end];
         const cy = (sec.y0 + sec.y1) * 0.5;
-        const cst = (opts.capStyle || styleFn)(0, cy, sec.z, 0, 0, nz, front ? 1 : 0, -1, sec);
+        const cst = capStyle(0, cy, sec.z, 0, 0, nz, front ? 1 : 0, -1, sec);
         const centre = this.vert(0, cy, sec.z, 0, 0, nz, cst);
         const ring = [];
         for (let k = 0; k < P; k++) {
           const p = pts[end][k];
-          ring.push(this.vert(p[0], p[1], p[2], 0, 0, nz, (opts.capStyle || styleFn)(p[0], p[1], p[2], 0, 0, nz, front ? 1 : 0, k / P, sec)));
+          ring.push(this.vert(p[0], p[1], p[2], 0, 0, nz, capStyle(p[0], p[1], p[2], 0, 0, nz, front ? 1 : 0, k / P, sec)));
         }
         for (let k = 0; k < P; k++) {
           const j = (k + 1) % P;
@@ -169,6 +175,23 @@ export class MeshBuilder {
         }
       }
     }
+  }
+
+  loftPanel(corners, panelStyle) {
+    const centre = [0, 0, 0], normal = [0, 0, 0];
+    for (const corner of corners) {
+      for (let axis = 0; axis < 3; axis++) {
+        centre[axis] += corner.p[axis] * 0.25;
+        normal[axis] += corner.n[axis];
+      }
+    }
+    const style = panelStyle(...centre, ...norm(normal));
+    if (!style) return;
+    const ids = corners.map(({ p, n, ids }) => {
+      if (!ids.has(style)) ids.set(style, this.vert(...p, ...n, style));
+      return ids.get(style);
+    });
+    this.quad(...ids);
   }
 
   geometry() {
