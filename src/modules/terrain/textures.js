@@ -10,7 +10,7 @@ import { SimplexNoise } from '../../shared/noise.js';
 
 /** Terrain splat layers — index order matters (matches the shader). */
 export const LAYERS = [
-  { name: 'grass', dir: 'Grass004', scale: 5.0 },
+  { name: 'grass', dir: 'grass', colorFile: 'albedo.jpg', scale: 5.0 },
   { name: 'drygrass', dir: 'Grass003', scale: 5.5 },
   { name: 'dirt', dir: 'Ground048', scale: 4.5 },
   { name: 'rock', dir: 'Rock030', scale: 7.0 },
@@ -47,7 +47,7 @@ export async function loadLayerArrays(size = 1024, anisotropy = 16) {
   await Promise.all(LAYERS.map(async (layer, li) => {
     const base = `/assets/shared/${layer.dir}/`;
     const [col, nor, rou, ao] = await Promise.all([
-      loadImage(base + 'color.jpg'), loadImage(base + 'normal.jpg'), loadImage(base + 'roughness.jpg'), loadImage(base + 'ao.jpg').catch(() => null),
+      loadImage(base + (layer.colorFile ?? 'color.jpg')), loadImage(base + 'normal.jpg'), loadImage(base + 'roughness.jpg'), loadImage(base + 'ao.jpg').catch(() => null),
     ]);
     const c = drawToData(col, size), nn = drawToData(nor, size), r = drawToData(rou, size), a = ao ? drawToData(ao, size) : null;
     const off = li * size * size * 4;
