@@ -201,7 +201,7 @@ function buildConifer(rng, detail, variant = 0) {
   const pine = variant === 2;
   const h = pine ? rng.range(14, 18) : variant ? rng.range(15, 19.5) : rng.range(12, 16.5);
   const lean = new THREE.Vector3(rng.range(-0.02, 0.02), 1, rng.range(-0.02, 0.02)).normalize();
-  const trunk = taperedCylinder(pine ? 0.34 : 0.28, pine ? 0.09 : 0.04, h * (pine ? 0.92 : 0.99), detail ? 5 : 8, new THREE.Vector3(0, -0.2, 0), lean, [2.4, h * 0.5], 0.7);
+  const trunk = taperedCylinder(pine ? 0.34 : 0.28, pine ? 0.09 : 0.04, h * (pine ? 0.95 : 0.99), detail ? 5 : 8, new THREE.Vector3(0, -0.2, 0), lean, [2.4, h * 0.5], 0.7);
   const cards = [];
   const tiers = pine ? 8 : 17;
   const y0 = h * (pine ? 0.43 : variant ? 0.13 : 0.10);
@@ -234,11 +234,12 @@ function buildConifer(rng, detail, variant = 0) {
       }
     }
   }
-  // leader: a small upright spike of two crossed boughs
+  // A narrow terminal shoot joins the last whorl; its needles taper to a single tip.
+  const shoot = h * 0.052;
   for (let k = 0; k < 2; k++) {
-    const q = boughQuat(k * Math.PI / 2 + 0.4, -Math.PI * 0.40);
+    const q = boughQuat(k * Math.PI / 2 + rotation, -Math.PI * 0.48);
     const n = _AZ.clone().applyQuaternion(q);
-    cards.push(card(h * 0.07 + 0.8, h * 0.06 + 0.8, lean.clone().multiplyScalar(y1 - 0.5), q, n, 1.0, 0.5, 0));
+    cards.push(card(shoot, shoot * 0.27, lean.clone().multiplyScalar(y1 - 0.12), q, n, 1.0, 0.5, 0));
   }
   const foliage = mergeGeometries(cards, false);
   const m = measure([trunk, foliage]);
