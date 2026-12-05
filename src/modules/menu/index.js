@@ -101,7 +101,7 @@ export function showStartScreen(ctx, opts = {}) {
   };
 
   // ---- backdrop + seed preview ------------------------------------------------------------
-  bootVisuals(seed0, reduced);
+  bootVisuals(seed0, reduced, preview, currentQuality);
 
   // ---- seed field -------------------------------------------------------------------------
   let mapTimer = 0;
@@ -224,22 +224,27 @@ export function hide() {
 
 // ------------------------------------------------------------------------------------- internals
 
-function bootVisuals(seed, reduced) {
+function bootVisuals(seed, reduced, preview, quality) {
+  const screen = root;
+  const choosing = () => root === screen && screen.dataset.phase === 'choose';
   makeHeightSource(seed).then(async (src) => {
-    if (!root) return;
+    if (!choosing()) return;
     source = src;
     paintSeedMap();
-    const tier = (window.innerWidth * window.innerHeight) < 620000 || (navigator.hardwareConcurrency || 8) <= 4 ? 'low' : 'high';
+    const lightPreview = quality === 'low' || quality === 'medium' ||
+      window.innerWidth * window.innerHeight < 620000 || (navigator.hardwareConcurrency || 8) <= 4;
+    const tier = lightPreview ? 'low' : 'high';
     try {
       const { Backdrop } = await import('./Backdrop.js');
-      if (!root) return;
+      if (!choosing()) return;
       backdrop = new Backdrop(els.bg, { reducedMotion: reduced, tier });
       if (!backdrop.ok) { backdrop = null; return; }
       backdrop.resize();
       await backdrop.setSource(src);
-      if (!root || !backdrop) return;
+      if (!choosing() || !backdrop) return;
       root.dataset.bg = '1';
-      if (!reduced) backdrop.start(); else backdrop.renderOnce();
+      // setSource already drew the seed. Only the cinematic showcase needs a continuous flyover.
+      if (preview && !reduced) backdrop.start();
     } catch (err) {
       // no WebGL for a second context — the CSS sky + the relief chart already carry the screen
       backdrop = null;
@@ -249,8 +254,10 @@ function bootVisuals(seed, reduced) {
 }
 
 function refreshSource(seed, what) {
+  const screen = root;
+  if (screen?.dataset.phase !== 'choose') return;
   makeHeightSource(seed).then((src) => {
-    if (!root) return;
+    if (root !== screen || screen.dataset.phase !== 'choose') return;
     source = src;
     if (what === 'map') paintSeedMap();
     else if (backdrop) backdrop.setSource(src);

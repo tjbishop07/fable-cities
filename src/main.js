@@ -23,35 +23,8 @@ async function boot() {
   const canvas = document.getElementById('game');
   const config = new Config();
   const events = new EventBus();
-  const engine = new Engine({ canvas, config, events });
   const world = new World(config);
-  const assets = new AssetLoader(engine.renderer, events);
-  const input = new Input(canvas);
-  const cameraController = new CameraController(engine.camera, input, world, canvas);
-
-  const ctx = {
-    engine,
-    renderer: engine.renderer,
-    scene: engine.scene,
-    camera: engine.camera,
-    world,
-    events,
-    assets,
-    input,
-    cameraController,
-    config,
-    modules: {},
-    moduleStatus: {},
-    uiRoot: document.getElementById('ui-root'),
-  };
-  const debug = installDebugAPI(ctx);
-
-  engine.onUpdate(function coreInput(dt) {
-    input.beginFrame();
-    cameraController.update(dt);
-  });
-  engine.onAfterRender(() => input.endFrame());
-  engine.start();
+  const ctx = { world, config, events, modules: {}, moduleStatus: {} };
 
   // --- start screen: runs BEFORE module init so it can choose the seed the world is built from ---
   if (config.menu) {
@@ -70,7 +43,6 @@ async function boot() {
         if (choice.cityName) world.economy.cityName = choice.cityName;
         config.demo = choice.mode === 'demo';
         ctx.startChoice = choice;
-        events.emit('game:start', choice);
       }
       document.getElementById('loading')?.classList.remove('hidden');
     } catch (err) {
@@ -78,6 +50,32 @@ async function boot() {
       ctx.moduleStatus.menu = { ok: false, error: String(err && err.stack || err) };
     }
   }
+
+  // The start screen draws its own seed preview. Allocate the game renderer only after a choice.
+  const engine = new Engine({ canvas, config, events });
+  const assets = new AssetLoader(engine.renderer, events);
+  const input = new Input(canvas);
+  const cameraController = new CameraController(engine.camera, input, world, canvas);
+
+  Object.assign(ctx, {
+    engine,
+    renderer: engine.renderer,
+    scene: engine.scene,
+    camera: engine.camera,
+    assets,
+    input,
+    cameraController,
+    uiRoot: document.getElementById('ui-root'),
+  });
+  const debug = installDebugAPI(ctx);
+
+  engine.onUpdate(function coreInput(dt) {
+    input.beginFrame();
+    cameraController.update(dt);
+  });
+  engine.onAfterRender(() => input.endFrame());
+  engine.start();
+  if (ctx.startChoice) events.emit('game:start', ctx.startChoice);
 
   // --- load modules in order ---
   const list = [...MODULES].sort((a, b) => a.order - b.order).filter((m) => !config.focus || config.focus.includes(m.name));
