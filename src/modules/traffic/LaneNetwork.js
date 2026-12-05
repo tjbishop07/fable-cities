@@ -117,10 +117,10 @@ export class LaneNetwork {
   rebuild() {
     const api = this.world.roads && this.world.roads.api;
     if (!api || typeof api.laneGraph !== 'function') return false;
-    const graph = api.laneGraph();
     const version = this.world.roads.version;
-    if (version === this.version && this.ready) return false;
-    this.version = version;
+    if (version === this.version) return false;
+    const graph = api.laneGraph();
+    const previousNodes = this.nodes;
     this.elements = [];
     this.laneElems = [];
     this.nodes = new Map();
@@ -176,18 +176,20 @@ export class LaneNetwork {
       }
     }
 
-    this._buildJunctions(api);
+    this._buildJunctions(api, previousNodes);
+    this.updateSignals(0);
     this._buildSpawnTable();
     this._buildPedestrians(graph);
     this._g = new Float32Array(this.elements.length);
     this._from = new Int32Array(this.elements.length);
     this._stamp = new Int32Array(this.elements.length);
     this._epoch = 0;
-    this.ready = this.laneElems.length > 0;
+    this.ready = this.laneElems.length > 0 || this.pedLaneElems.length > 0;
+    this.version = version;
     return true;
   }
 
-  _buildJunctions(api) {
+  _buildJunctions(api, previousNodes) {
     const nodes = this.nodes;
     const ensure = (id) => {
       let n = nodes.get(id);
@@ -257,6 +259,16 @@ export class LaneNetwork {
         for (let i = 0; i < node.id.length; i++) { h ^= node.id.charCodeAt(i); h = Math.imul(h, 16777619); }
         node.timer = ((h >>> 0) % 1000) / 1000 * (node.greenTime + 4.4);
         node.phase = (h >>> 10) % Math.max(1, node.phases.length);
+        const old = previousNodes.get(node.id);
+        if (old?.signalized && old.greenTime === node.greenTime) {
+          const oldGreen = old.phases[old.phase].map(i => old.approachList[i].key);
+          const phase = node.phases.findIndex(group => group.length === oldGreen.length &&
+            group.every(i => oldGreen.includes(aps[i].key)));
+          if (phase !== -1) {
+            node.phase = phase;
+            node.timer = old.timer;
+          }
+        }
       }
       // conflict matrix between the connectors of this junction
       const k = node.conns.length;
@@ -310,6 +322,8 @@ export class LaneNetwork {
   _buildPedestrians(graph) {
     this.pedElements = [];
     this.pedLaneElems = [];
+    this.pedTotal = 0;
+    this.pedCum = null;
     const ped = graph.pedestrian;
     if (!ped) return;
     const byId = new Map();

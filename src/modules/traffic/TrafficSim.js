@@ -39,6 +39,30 @@ function typeTable() {
   return TYPE_TABLE;
 }
 
+// Agents and their routes use compact indices. Road edits can reorder even distant lanes.
+function remapElements(previous, current) {
+  if (!previous.length) return [];
+  const byId = new Map();
+  for (const el of current) byId.set(el.id, el);
+  return previous.map(el => byId.get(el.id));
+}
+
+function remapAgents(agents, replacements, updatePlan) {
+  let kept = 0;
+  for (const agent of agents) {
+    const current = replacements[agent.elem];
+    if (!current) continue;
+    agent.elem = current.idx;
+    agent.s = Math.min(agent.s, current.poly.len);
+    const pos = polyAt(current.poly, agent.s);
+    agent.x = pos.x; agent.y = pos.y; agent.z = pos.z;
+    updatePlan(agent, current);
+    agents[kept++] = agent;
+  }
+  // Keep the array published to the world and to audio subscribers.
+  agents.length = kept;
+}
+
 export class TrafficSim {
   constructor(net, world, rng) {
     this.net = net;
@@ -60,9 +84,41 @@ export class TrafficSim {
     this._astar = 16;
   }
 
-  onNetwork() {
-    this.vehicles.length = 0;
-    this.peds.length = 0;
+  rebuildNetwork() {
+    const { elements, pedElements, nodes } = this.net;
+    if (!this.net.rebuild()) return false;
+
+    const lanes = remapElements(elements, this.net.elements);
+    remapAgents(this.vehicles, lanes, (veh, current) => {
+      // Keep the connected remainder of the route. The usual router extends its valid end.
+      const route = [current.idx];
+      let last = current;
+      for (let i = veh.ri + 1; i < veh.route.length; i++) {
+        const next = lanes[veh.route[i]];
+        if (!next || !last.outs.includes(next.idx)) break;
+        route.push(next.idx);
+        last = next;
+      }
+      veh.route = route;
+      veh.ri = 0;
+      if (route.length === 1) this._extendRoute(veh);
+    });
+
+    const sidewalks = remapElements(pedElements, this.net.pedElements);
+    remapAgents(this.peds, sidewalks, (ped, current) => {
+      const next = sidewalks[ped.nextElem];
+      ped.nextElem = next && current.outs.includes(next.idx) ? next.idx : null;
+    });
+
+    for (const node of nodes.values()) {
+      for (const claim of node.claims.values()) {
+        const turn = lanes[node.conns[claim.local]];
+        if (!turn) continue;
+        claim.local = turn.localIdx;
+        turn.junctionRef.claims.set(claim.id, claim);
+      }
+    }
+
     const n = this.net.elements.length;
     this._bucket = new Array(n);
     this._bstamp = new Int32Array(n);
@@ -73,7 +129,7 @@ export class TrafficSim {
     this._pstamp = new Int32Array(p);
     this._ptouched = [];
     for (let i = 0; i < p; i++) this._pbucket[i] = [];
-    for (const node of this.net.nodes.values()) node.claims.clear();
+    return true;
   }
 
   // ------------------------------------------------------------------ spawning
@@ -257,7 +313,16 @@ export class TrafficSim {
     if (!el) { veh.dead = true; return; }
     if (el.kind === 1) {
       const node = el.junctionRef;
-      if (node) { const c = node.claims.get(veh.id); if (c) { c.state = 1; c.seen = this.frame; } }
+      if (node?.needsControl) {
+        let c = node.claims.get(veh.id);
+        if (!c) {
+          // A road edit can add a conflicting turn while this car is already in the junction.
+          c = { id: veh.id, veh, local: el.localIdx, key: this.time, ticket: this.ticket++, go: true, blockedExit: false };
+          node.claims.set(veh.id, c);
+        }
+        c.state = 1;
+        c.seen = this.frame;
+      }
       return;
     }
     const nextIdx = veh.route[veh.ri + 1];
@@ -517,7 +582,7 @@ export class TrafficSim {
   writeSegmentLoads() {
     const world = this.world;
     const segs = world.roads && world.roads.segments;
-    if (!segs || !segs.size) { this.congestion = 0; return; }
+    if (!segs || !segs.size) { this.congestion = 0; this.avgSpeedRatio = 1; return; }
     const load = new Map();
     let ratioSum = 0, ratioN = 0;
     for (const v of this.vehicles) {
