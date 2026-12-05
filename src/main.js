@@ -154,6 +154,10 @@ async function boot() {
   debug.ready = true;
   events.emit('game:ready');
   if (config.debug) console.log('[main] ready', debug.stats());
+  if (config.debug && config.get('profile') === 'shadows') {
+    import('./core/profileShadows.js').then(({ profileShadows }) => profileShadows(debug))
+      .catch((err) => console.warn('[shadow profile] Could not measure the scene', err));
+  }
 }
 
 /**

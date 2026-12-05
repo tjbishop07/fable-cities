@@ -9,6 +9,7 @@ import { Pass, FullScreenQuad } from 'three/addons/postprocessing/Pass.js';
 import { CSM } from 'three/addons/csm/CSM.js';
 import { QUALITY } from './Config.js';
 import { FrameTimings } from './FrameTimings.js';
+import { CascadeShadowUpdates } from './CascadeShadowUpdates.js';
 
 /**
  * Copies the scene depth attachment into a plain R32F colour target once, right after the
@@ -128,6 +129,7 @@ export class Engine {
       lightMargin: 400,
     });
     this.csm.fade = true;
+    this._shadowUpdates = new CascadeShadowUpdates();
     for (const l of this.csm.lights) l.name = 'sun-cascade';
     /**
      * Shadow tuning in WORLD units. One bias cannot serve four cascades: cascade 0 covers ~60 m
@@ -466,6 +468,7 @@ export class Engine {
     const size = this.csm.shadowMapSize || 2048;
     for (const l of this.csm.lights) {
       const cam = l.shadow.camera;
+      l.shadow.needsUpdate = true;
       const extent = Math.max(1e-3, cam.right - cam.left);
       const texel = extent / size;                      // metres covered by one shadow texel
       l.shadow.normalBias = Math.min(t.maxNormalBias, texel * t.normalBiasTexels);
@@ -703,6 +706,7 @@ export class Engine {
 
     this.camera.updateMatrixWorld();
     this.csm.update();
+    this._shadowUpdates.update(this.csm, this.camera, this.quality.name, this.frame);
     if (this._materialsDirty || this.frame % 180 === 0) this._scanMaterials();
     this._refreshEnvSpec();
 
