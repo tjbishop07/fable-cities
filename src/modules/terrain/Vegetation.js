@@ -904,6 +904,20 @@ export class Vegetation {
     if (n) this._forceUpdate = true;
     return n;
   }
+  /** Clear edited road corridors. Rescan when the network is new or an edit was missed. */
+  clearRoads(roads, change) {
+    if (!roads?.segments) return;
+    const incremental = Array.isArray(change?.affected) && this._roadSegments === roads.segments &&
+      change.version === roads.version && change.version === this._roadVersion + 1;
+    const ids = incremental ? change.affected : roads.segments.keys();
+    for (const id of ids) {
+      const segment = roads.segments.get(id);
+      if (segment?.points?.length) this.clearPolyline(segment.points, (segment.width || 12) + 3);
+    }
+    this._roadSegments = roads.segments;
+    this._roadVersion = roads.version;
+  }
+
   /** Clear trees along a polyline of {x,z} (or Vector3) points with a total corridor width. */
   clearPolyline(points, width) {
     const r = width / 2;

@@ -263,17 +263,8 @@ export async function init(ctx) {
   };
 
   // --- keep vegetation out of roads, lots, buildings and service pads built by other modules ---
-  events.on('roads:changed', () => {
-    const segs = world.roads && world.roads.segments;
-    if (!segs || !segs.size) return;
-    for (const seg of segs.values()) {
-      if (seg._terrainCleared === world.roads.version) continue;
-      const pts = seg.points && seg.points.length ? seg.points : null;
-      if (!pts) continue;
-      vegetation.clearPolyline(pts, (seg.width || 12) + 3);
-      seg._terrainCleared = world.roads.version;
-    }
-  });
+  vegetation.clearRoads(world.roads);
+  events.on('roads:changed', (change) => vegetation.clearRoads(world.roads, change));
   events.on('building:added', (b) => {
     if (!b || b.x == null) return;
     vegetation.clearOriented(b.x, b.z, b.w || 8, b.d || 8, b.yaw || 0, 1.5);

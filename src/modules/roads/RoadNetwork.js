@@ -505,7 +505,10 @@ export class RoadNetwork {
     this._laneGraphCache = null;
     this.world.roads.version++;
     const added = this._batchAdded.filter((id) => this.segments.has(id));
-    this.events.emit('roads:changed', { version: this.world.roads.version, added, removed: this._batchRemoved.slice() });
+    // Surviving neighbours at edited junctions can also have new geometry.
+    this.events.emit('roads:changed', {
+      version: this.world.roads.version, added, removed: this._batchRemoved.slice(), affected: [...touchedSegs],
+    });
   }
 
   /**
