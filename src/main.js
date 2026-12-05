@@ -154,6 +154,10 @@ async function boot() {
   debug.ready = true;
   events.emit('game:ready');
   if (config.debug) console.log('[main] ready', debug.stats());
+  if (config.debug && config.get('profile') === 'shadows') {
+    const { profileShadows } = await import('./core/profileShadows.js');
+    await profileShadows(debug);
+  }
 }
 
 /**
