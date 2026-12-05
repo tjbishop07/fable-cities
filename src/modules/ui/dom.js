@@ -1,3 +1,5 @@
+import { localizeMoneyText } from '../../shared/currency.js';
+
 /**
  * Tiny DOM helpers for the HUD. No framework — plain elements, explicit updates.
  */
@@ -75,24 +77,15 @@ export function clear(el) {
 const intFmt = new Intl.NumberFormat('en-US', { maximumFractionDigits: 0 });
 export const fmtInt = (n) => intFmt.format(Math.round(n || 0));
 
-/** Money with the Cities-style colón sign. Compact above 10 M. */
-export function fmtMoney(n, { compact = false, sign = false } = {}) {
-  const v = Math.round(n || 0);
-  const abs = Math.abs(v);
-  let body;
-  if (compact && abs >= 1e6) body = (abs / 1e6).toFixed(abs >= 1e7 ? 0 : 1).replace(/\.0$/, '') + 'M';
-  else body = intFmt.format(abs);
-  const s = v < 0 ? '−' : sign ? '+' : '';
-  // U+2060 WORD JOINER keeps the sign glued to the currency sign when the string wraps inside prose.
-  return s ? `${s}\u2060₡${body}` : `₡${body}`;
-}
+export { fmtMoney } from '../../shared/currency.js';
 /** Money regex (with optional sign / compact suffix / per-unit) used to keep amounts on one line in prose. */
-export const MONEY_RE = /[+−-]?\u2060?₡[\d,.]+[MK]?(?:\s?\/\s?\w+)?/g;
+export const MONEY_RE = /[+−-]?\u2060?[₡$]\d+(?:,\d{3})*(?:\.\d+)?[MK]?(?:\s?\/\s?\w+)?/g;
 /** Text → children where every monetary amount sits in a `white-space:nowrap` span. */
 export function moneyNodes(text) {
+  text = localizeMoneyText(text);
   const out = [];
   let last = 0;
-  for (const m of String(text).matchAll(MONEY_RE)) {
+  for (const m of text.matchAll(MONEY_RE)) {
     if (m.index > last) out.push(text.slice(last, m.index));
     out.push(h('span.nw', m[0]));
     last = m.index + m[0].length;

@@ -4,6 +4,7 @@
  *         emits entity:selected { kind, id, entity } (and null on deselect).
  * Bulldoze: red hatched footprint, animated danger cage, click (or drag) removes and refunds.
  */
+import { fmtMoney } from '../../shared/currency.js';
 import { PAL } from './gfx.js';
 import { drawFootprint, drawCage, drawSelectionRing } from './shapes.js';
 import { footprintOf } from './picking.js';
@@ -258,7 +259,7 @@ export function createBulldozeTool(env) {
     const p = box ? { x: box.x, z: box.z, y: (box.y || 0) + (box.height || 0) + 7 } : { x: anchor.x, z: anchor.z, y: env.groundY(anchor.x, anchor.z) + 6.5 };
     const chip = env.nextChip();
     chip.set({
-      value: refund ? `+₡${refund.toLocaleString('en-US')}` : 'Demolish',
+      value: refund ? fmtMoney(refund, { sign: true }) : 'Demolish',
       title: info ? info.title : hover.kind,
       sub: 'Click to remove',
       tone: 'bad',

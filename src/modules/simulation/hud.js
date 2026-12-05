@@ -3,6 +3,7 @@
  * module). Collapsible: click the header to fold it down to a one-line read-out.
  */
 import { SERVICE_IDS, SERVICE_TYPES } from './services.js';
+import { fmtMoney, localizeMoneyText } from '../../shared/currency.js';
 import { fmt } from './economy.js';
 
 const CSS = `
@@ -106,11 +107,14 @@ export function createSimHud(ctx, api, opts = {}) {
   }
   const feed = $('.feed');
   const notes = [];
+  function renderNotes() {
+    feed.innerHTML = notes.map((x) => `<div class="note ${x.kind || 'info'}"><div><b>${esc(x.title || '')}</b><span>${esc(localizeMoneyText(x.text || ''))}</span></div></div>`).join('');
+  }
   const offNote = ctx.events.on('notification', (n) => {
     if (!n) return;
     notes.unshift(n);
     if (notes.length > 4) notes.pop();
-    feed.innerHTML = notes.map((x) => `<div class="note ${x.kind || 'info'}"><div><b>${esc(x.title || '')}</b><span>${esc(x.text || '')}</span></div></div>`).join('');
+    renderNotes();
   });
 
   let acc = 0;
@@ -121,9 +125,9 @@ export function createSimHud(ctx, api, opts = {}) {
     $('.date').textContent = api.formatTime();
     el.querySelectorAll('.speed i').forEach((i, k) => i.classList.toggle('on', k < t.speed));
     if (el.classList.contains('collapsed')) return;
-    $('.money').textContent = '¤' + fmt(e.money);
+    $('.money').textContent = fmtMoney(e.money);
     const net = $('.net');
-    net.textContent = (e.net >= 0 ? '+' : '−') + '¤' + fmt(Math.abs(e.net));
+    net.textContent = fmtMoney(e.net, { sign: true });
     net.className = 'net ' + (e.net >= 0 ? 'pos' : 'neg');
     $('.pop').textContent = fmt(e.population) + ' residents';
     const ms = e.milestone;
@@ -146,24 +150,25 @@ export function createSimHud(ctx, api, opts = {}) {
       upkeep += s.upkeep;
       svc.querySelector(`[data-c="${id}"]`).textContent = s.count ? `${s.count}×${s.strain < 0.999 ? ' ' + Math.round(s.strain * 100) + '%' : ''}` : '—';
     }
-    $('.upkeep').textContent = `¤${fmt(upkeep)}/mo`;
+    $('.upkeep').textContent = `${fmtMoney(upkeep)} / ${e.period || 'week'}`;
     const b = e.budget;
     $('.month').textContent = b ? b.label : 'projected';
     const tx = b ? b.taxes : e.taxes || {};
     const row = (k, v, cls = '') => `<div class="k ${cls}">${k}</div><div class="v ${cls}">${v}</div>`;
     const inc = b ? b.income : e.income, exp = b ? b.expenses : e.expenses;
     $('.bud').innerHTML =
-      row('Residential tax', '¤' + fmt(tx.residential || 0)) + row('Commercial tax', '¤' + fmt(tx.commercial || 0)) +
-      row('Industrial tax', '¤' + fmt(tx.industrial || 0)) + row('Office tax', '¤' + fmt(tx.office || 0)) +
-      row('Services', '−¤' + fmt(b ? b.services : upkeep)) + row('Roads & admin', '−¤' + fmt(b ? b.roads + b.admin : exp - upkeep)) +
-      row('Net', (inc - exp >= 0 ? '+' : '−') + '¤' + fmt(Math.abs(inc - exp)), 'tot ' + (inc - exp >= 0 ? 'pos' : 'neg'));
+      row('Residential tax', fmtMoney(tx.residential || 0)) + row('Commercial tax', fmtMoney(tx.commercial || 0)) +
+      row('Industrial tax', fmtMoney(tx.industrial || 0)) + row('Office tax', fmtMoney(tx.office || 0)) +
+      row('Services', fmtMoney(-(b ? b.services : upkeep))) + row('Roads & admin', fmtMoney(-(b ? b.roads + b.admin : exp - upkeep))) +
+      row('Net', fmtMoney(inc - exp, { sign: true }), 'tot ' + (inc - exp >= 0 ? 'pos' : 'neg'));
   };
+  const offCurrency = ctx.events.on('ui:currency', () => { render(); renderNotes(); });
   render();
   return {
     el,
     update(dt) { acc += dt; if (acc > 0.25) { acc = 0; render(); } },
     render,
-    dispose() { offNote(); el.remove(); },
+    dispose() { offNote(); offCurrency(); el.remove(); },
   };
 }
 

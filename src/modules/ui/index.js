@@ -1,7 +1,7 @@
 /**
  * ui module — Cities: Skylines II class HUD rendered into ctx.uiRoot.
  *
- * Emits:   tool:select (tool, options), time:speed, time:set, weather:set, city:renamed, ui:hud, infoview:changed
+ * Emits:   tool:select (tool, options), time:speed, time:set, weather:set, city:renamed, ui:hud, ui:currency, infoview:changed
  * Listens: sim:tick, economy:changed, time:tick, time:set, time:speed, tool:changed, entity:selected,
  *          notification, weather:set, building:levelup, milestone, engine:resize
  * Reads:   world.economy, world.time, world.env, world.tool, world.selection, world.buildings/roads/zones/services
@@ -109,6 +109,13 @@ export async function init(ctx) {
 
   // ---------- events ----------
   const refreshStats = () => { hud.top.refreshStats(); hud.toolbar.refreshDemand(); if (hud.info.isOpen) hud.info.refresh(); if (hud.infoview.isOpen) hud.infoview.refresh(); };
+  hud.offCurrency = events.on('ui:currency', () => {
+    hud.top.refreshStats();
+    hud.toolbar.refreshPrices();
+    if (hud.info.isOpen) hud.info.refresh();
+    hud.tooltip.refresh();
+    hud.toasts.refreshCurrency();
+  });
   events.on('sim:tick', refreshStats);
   events.on('economy:changed', refreshStats);
   events.on('milestone', refreshStats);
@@ -211,7 +218,7 @@ export function update(dt) {
 }
 
 export function dispose() {
-  if (hud) hud.root.remove();
+  if (hud) { hud.offCurrency(); hud.root.remove(); }
   hud = null;
 }
 

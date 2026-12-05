@@ -19,6 +19,7 @@
  *
  * Everything here is O(buildings) once per game hour and O(1) per minute.
  */
+import { ROAD_UPKEEP } from '../../shared/infrastructure.js';
 import { clamp, clamp01, lerp, damp } from '../../shared/math.js';
 import { SERVICE_IDS, UTILITY_IDS } from './services.js';
 import { MONTHS } from './clock.js';
@@ -51,8 +52,6 @@ function estimateCapacity(b, cls) {
 
 // weekly taxable base per capita / per job, in ¤ (at a 10 % rate → ¤1.7 per resident per week)
 const TAX_BASE = { residential: 19.1, commercial: 45.5, industrial: 38.1, office: 57.7 };
-// road maintenance per metre per week
-const ROAD_COST = { local: 0.30, avenue: 0.64, highway: 1.01, path: 0.07, default: 0.30 };
 const ADMIN_COST = 550; // city hall & administration per week
 const HOURS_PER_WEEK = 24 * 7;
 const WORKING_SHARE = 0.62; // share of residents in the labour force
@@ -400,7 +399,7 @@ export class Economy {
     };
     let roadCost = 0;
     const segs = this.world.roads.segments;
-    if (segs && segs.size) for (const s of segs.values()) roadCost += (s.length || 0) * (ROAD_COST[s.type] ?? ROAD_COST.default);
+    if (segs && segs.size) for (const s of segs.values()) roadCost += (s.length || 0) * (ROAD_UPKEEP[s.type] ?? ROAD_UPKEEP.default);
     this._roadCost = roadCost;
     this._serviceCost = this.services.weeklyUpkeep();
     const income = this._taxes.residential + this._taxes.commercial + this._taxes.industrial + this._taxes.office;

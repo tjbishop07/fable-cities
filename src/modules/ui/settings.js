@@ -1,3 +1,4 @@
+import { getCurrency, setCurrency } from '../../shared/currency.js';
 import { h, svg, setText, setClass, fmtClock } from './dom.js';
 import { icon } from './icons.js';
 import { WEATHERS, QUALITIES } from './catalog.js';
@@ -121,12 +122,34 @@ export function createSettings(hud) {
   hudToggle.addEventListener('click', () => hud.setHudVisible(false));
   tooltip.attach(hudToggle, { icon: 'eyeOff', title: 'Cinematic mode', key: 'H', desc: 'Hides every panel for clean screenshots. Press H to bring the HUD back.' });
   uiToggles.append(tipsToggle, hudToggle);
+  const currencySeg = h('div.fc-seg', { role: 'group', 'aria-label': 'Currency' });
+  for (const [value, label] of [['city', 'City currency (₡)'], ['USD', 'US dollars ($)']]) {
+    const button = h('button', { type: 'button', value, onClick: () => {
+      if (setCurrency(value)) {
+        refreshCurrency();
+        events.emit('ui:currency', value);
+      }
+    } }, label);
+    currencySeg.appendChild(button);
+  }
+  function refreshCurrency() {
+    for (const button of currencySeg.children) {
+      const active = button.value === getCurrency();
+      button.setAttribute('aria-pressed', String(active));
+      setClass(button, 'is-on', active);
+    }
+  }
+  refreshCurrency();
   const camRow = h('div.fc-set-row');
   for (const [label, preset] of [['City', 'city'], ['Street', 'street'], ['Skyline', 'skyline'], ['Aerial', 'aerial']]) {
     const b = h('button.fc-btn', { onClick: () => { const p = window.__game && window.__game.presets && window.__game.presets[preset]; if (p) ctx.cameraController.setView(p, false); } }, svg(icon('camera')), label);
     camRow.appendChild(b);
   }
-  const interfaceSection = h('div.fc-set-section', h('div.fc-set-label', 'Interface'), uiToggles, h('div.fc-set-label', { style: { marginTop: '4px' } }, 'Camera'), camRow);
+  const interfaceSection = h('div.fc-set-section',
+    h('div.fc-set-label', 'Interface'), uiToggles,
+    h('div.fc-set-label', 'Currency', h('b', '₡1 = $1')), currencySeg,
+    h('div.fc-set-label', { style: { marginTop: '4px' } }, 'Camera'), camRow,
+  );
 
   const closeBtn = h('button.fc-info-close', { 'aria-label': 'Close settings', onClick: () => close() }, svg(icon('close')));
   const el = h('div.fc-panel.fc-settings', { role: 'dialog', 'aria-label': 'Settings' },
