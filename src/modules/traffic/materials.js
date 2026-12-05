@@ -66,14 +66,15 @@ const ASSIGN_VERT = ASSIGN_BASE + 'vCls = aClass;\n';
 // interpolated vertex colour so the pane cannot pick up the paint from the pillar beside it —
 // the exact defect the critic measured (rear glass RGB(18,63,110) vs paint RGB(21,56,91)).
 const SURFACE_FRAG = /* glsl */`
+float roadFilm = 0.0;
 diffuseColor.rgb = mix(diffuseColor.rgb, vPaint, vSurf.x);
 diffuseColor.rgb = mix(diffuseColor.rgb, vPaint2, vSurf.y);
 if (vCls > 1.5 && vCls < 3.5) {
   diffuseColor.rgb = (vCls < 2.5) ? vec3(0.0105, 0.0125, 0.0155) : vec3(0.0135, 0.0160, 0.0195);
 } else if (vCls > 0.5 && vCls < 1.5) {
   // road film: spray off the wheels dulls and darkens the sills and the lower doors
-  float film = smoothstep(0.62, 0.14, vLocalY);
-  diffuseColor.rgb *= mix(1.0, 0.74, film * 0.72);
+  roadFilm = 1.0 - smoothstep(0.14, 0.62, vLocalY);
+  diffuseColor.rgb *= mix(1.0, 0.74, roadFilm * 0.72);
 }
 `;
 
@@ -127,8 +128,7 @@ float envBoost = 1.0;
 if (vCls > 1.5 && vCls < 3.5) {          // glazing: a sharp, dark, sky-reflecting pane
   roughnessFactor = 0.06; metalnessFactor = 0.0; envBoost = 1.85;
 } else if (vCls > 0.5 && vCls < 1.5) {   // body paint under a clearcoat
-  float film = smoothstep(0.62, 0.14, vLocalY);
-  roughnessFactor = mix(0.30, 0.52, film * 0.65);
+  roughnessFactor = mix(0.30, 0.52, roadFilm * 0.65);
   metalnessFactor = 0.0;
 } else if (vCls > 3.5 && vCls < 4.5) {   // chrome and bright trim
   roughnessFactor = 0.15; metalnessFactor = 1.0; envBoost = 1.35;
@@ -174,7 +174,7 @@ export function createVehicleMaterial(engine) {
     emissive: 0x000000, dithering: true,
   });
   mat.name = 'traffic/vehicle_paint';
-  mat.customProgramCacheKey = () => 'traffic-vehicle-v6';
+  mat.customProgramCacheKey = () => 'traffic-vehicle-v7';
   mat.onBeforeCompile = (shader) => {
     patchSurface(shader);
     shader.fragmentShader = shader.fragmentShader.replace(
@@ -183,7 +183,7 @@ export function createVehicleMaterial(engine) {
       #ifdef USE_CLEARCOAT
         if (vCls > 0.5 && vCls < 1.5) {
           // clearcoat thins out into the road film at the sills
-          material.clearcoat = mix(1.0, 0.45, smoothstep(0.62, 0.14, vLocalY));
+          material.clearcoat = mix(1.0, 0.45, roadFilm);
           material.clearcoatRoughness = 0.05;
         } else if (vCls > 5.5) {
           material.clearcoat = 0.85; material.clearcoatRoughness = 0.06;   // lamp lens
@@ -227,7 +227,7 @@ export function createPedestrianMaterial(engine) {
     color: 0xffffff, vertexColors: true, metalness: 0.0, roughness: 0.8, dithering: true,
   });
   mat.name = 'traffic/pedestrian';
-  mat.customProgramCacheKey = () => 'traffic-ped-v6';
+  mat.customProgramCacheKey = () => 'traffic-ped-v7';
   mat.onBeforeCompile = (shader) => {
     patchSurface(shader, false);
     shader.vertexShader = shader.vertexShader
