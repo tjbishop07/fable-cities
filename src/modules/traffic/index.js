@@ -103,7 +103,6 @@ function targetCounts() {
   const world = ctxRef.world;
   const eco = world.economy || {};
   const laneLen = net.totalLength;
-  if (!(laneLen > 0)) return { v: 0, p: 0 };
   // Two independent estimates, and we take the larger of the two floors: a city can have more
   // traffic than its street length suggests (jams) but never more than the network can hold.
   //   byNetwork — one vehicle per 24 m of lane at saturation (≈ 42 veh/lane-km, a busy arterial)
@@ -132,11 +131,17 @@ export function update(dt, elapsed) {
   if (!ctxRef || !net || !enabled) return;
   const { world, camera } = ctxRef;
   acc += dt;
+  let rebuilt = false;
   if (acc > 0.5) {
     acc = 0;
-    if (net.rebuild()) { sim.onNetwork(); publish(); }
+    rebuilt = sim.rebuildNetwork();
+    if (rebuilt) {
+      sim.writeSegmentLoads();
+      world.traffic.congestion = +sim.congestion.toFixed(3);
+    }
   }
-  if (!net.ready) return;
+  // Sync the empty instance buffers once when the last road is removed.
+  if (!net.ready && !rebuilt) return;
 
   const t = targetCounts();
   sim.target = t.v;
