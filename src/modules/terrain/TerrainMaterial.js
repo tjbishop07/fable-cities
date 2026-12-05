@@ -225,7 +225,7 @@ vec3 tAlbedo; vec3 tNormalWorld; float tRough; float tAO; vec3 tNightFill;
   float bankDirt = cut * 0.38 + scree * 0.14;
   // wet band: a darkening of whatever lies at the waterline (not its own dark mud layer)
   float wetK = (1.0 - smoothstep(0.15, 2.2 + 1.3 * nzMid.r, shoreD)) * smoothstep(-1.1, -0.05, shoreD);
-  float bed = smoothstep(0.15, -2.2, shoreD);                      // river / sea bed: silt
+  float bed = 1.0 - smoothstep(-2.2, 0.15, shoreD);                      // river / sea bed: silt
   // sand: noise-broken threshold, so beaches have ragged fingers instead of a constant-width ribbon
   float sandBreak = smoothstep(0.30, 0.72, ctrl.b * 1.45 + 0.42 * (nzMid.b - 0.5) + 0.34 * (nzMacro.b - 0.5));
   float sand = sandBreak * (1.0 - smoothstep(0.10, 0.24, slope));
@@ -268,7 +268,7 @@ vec3 tAlbedo; vec3 tNormalWorld; float tRough; float tAO; vec3 tNightFill;
     sampleLayer(0.0, vTWorld.xz, uScales[0], blend, macroW, a, n);
     // olive meadow ↔ straw in 30-95 m patches; hollows keep more moisture, knolls burn off
     vec3 tint = mix(vec3(0.44, 0.50, 0.32), vec3(0.60, 0.58, 0.37), smoothstep(0.30, 0.78, nzMacro.r * 0.7 + 0.3 * curv));
-    tint = mix(tint, tint * vec3(0.88, 1.02, 0.92), smoothstep(0.5, 0.18, curv));
+    tint = mix(tint, tint * vec3(0.88, 1.02, 0.92), 1.0 - smoothstep(0.18, 0.5, curv));
     alb += a.rgb * tint * region * wGrass;
     nP += tangentPert(n) * 1.35 * wGrass;
     rgh += mix(0.94, 1.06, n.a) * wGrass;  // grass 0.85
@@ -317,7 +317,8 @@ vec3 tAlbedo; vec3 tNormalWorld; float tRough; float tAO; vec3 tNightFill;
     vec3 tint = mix(lowTint, highTint, smoothstep(20.0, 130.0, hAbove)) * mix(0.90, 1.10, nzMacro.r) * strata;
     tint *= mix(1.0, 0.95, smoothstep(0.62, 0.88, slope));
     // low cut banks: exposed soil / clay between the rock strata
-    tint = mix(tint, vec3(0.98, 0.84, 0.66) * strata, cut * (0.35 + 0.35 * smoothstep(0.7, 0.3, fract(vTWorld.y * 0.11 + nzMid.g * 0.5 + 0.5))));
+    float clayBand = 1.0 - smoothstep(0.3, 0.7, fract(vTWorld.y * 0.11 + nzMid.g * 0.5 + 0.5));
+    tint = mix(tint, vec3(0.98, 0.84, 0.66) * strata, cut * (0.35 + 0.35 * clayBand));
     // lichen / moss on gentler rock
     tint = mix(tint, tint * vec3(0.70, 0.90, 0.58), smoothstep(0.42, 0.78, nzMid.r * 0.6 + nzMacro.g * 0.4) * (1.0 - smoothstep(0.32, 0.55, slope)) * 0.75);
     alb += ar.rgb * tint * wRock;
@@ -476,6 +477,6 @@ reflectedLight.indirectDiffuse += diffuseColor.rgb * directionalLights[0].color 
 }
 #endif`);
   };
-  mat.customProgramCacheKey = () => (horizon ? 'fable-terrain-horizon-v21' : 'fable-terrain-splat-v21');
+  mat.customProgramCacheKey = () => (horizon ? 'fable-terrain-horizon-v22' : 'fable-terrain-splat-v22');
   return mat;
 }
