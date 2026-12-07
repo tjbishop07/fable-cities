@@ -7,6 +7,8 @@
  * crossing roads and each other.
  */
 import { SimplexNoise } from '../../shared/noise.js';
+import { obbCorners, lotsOverlap } from '../../shared/footprints.js';
+export { lotsOverlap };
 
 const SIZES = {
   'res-low': { w: [16, 16, 24], d: [16, 24] },
@@ -16,35 +18,6 @@ const SIZES = {
   office: { w: [32, 32, 40], d: [32] },
   ind: { w: [32, 40], d: [32, 40] },
 };
-
-function obbCorners(l) {
-  const c = Math.cos(l.yaw), s = Math.sin(l.yaw);
-  const ax = { x: c, z: -s }, az = { x: s, z: c };
-  const hw = l.w / 2, hd = l.d / 2;
-  return [
-    { x: l.x + ax.x * hw + az.x * hd, z: l.z + ax.z * hw + az.z * hd },
-    { x: l.x - ax.x * hw + az.x * hd, z: l.z - ax.z * hw + az.z * hd },
-    { x: l.x - ax.x * hw - az.x * hd, z: l.z - ax.z * hw - az.z * hd },
-    { x: l.x + ax.x * hw - az.x * hd, z: l.z + ax.z * hw - az.z * hd },
-  ];
-}
-function project(corners, ax) {
-  let lo = Infinity, hi = -Infinity;
-  for (const c of corners) { const p = c.x * ax.x + c.z * ax.z; if (p < lo) lo = p; if (p > hi) hi = p; }
-  return [lo, hi];
-}
-/** Separating-axis test for two oriented rectangles (with padding). */
-export function lotsOverlap(a, b, pad = 0.4) {
-  const ca = obbCorners(a), cb = obbCorners(b);
-  for (const l of [a, b]) {
-    const c = Math.cos(l.yaw), s = Math.sin(l.yaw);
-    for (const ax of [{ x: c, z: -s }, { x: s, z: c }]) {
-      const [a0, a1] = project(ca, ax), [b0, b1] = project(cb, ax);
-      if (a1 + pad < b0 || b1 + pad < a0) return false;
-    }
-  }
-  return true;
-}
 
 class LotIndex {
   constructor(cell = 32) { this.cell = cell; this.map = new Map(); }

@@ -13,13 +13,13 @@
  */
 import { GeomBuilder, LAYOUT_BASIC, LAYOUT_ROAD, LAYOUT_SKIRT } from './GeomBuilder.js';
 import { ROAD_TYPES, TERRAIN, SURFACE, BURY, SKIN, SHOULDER_DIRT, surfaceOffset, lampHeadLat } from './RoadTypes.js';
+import { roadLampStations } from '../../shared/roadLamps.js';
 import { hash2, hashString, makeRng } from '../../shared/random.js';
 import * as THREE from 'three';
 
 const ROAD_LAYOUT_MATS = new Set(['asphalt_local', 'asphalt_avenue', 'asphalt_highway', 'sidewalk', 'curb', 'granite', 'median', 'soil']);
 export const layoutFor = (mat) => (ROAD_LAYOUT_MATS.has(mat) ? LAYOUT_ROAD : mat === 'skirt' ? LAYOUT_SKIRT : LAYOUT_BASIC);
 const NO_MARK = 1e5;
-const LAMP_MARGIN = 3.0; // lamps keep this far from the trimmed segment ends (shader uses the same number)
 const _p = new THREE.Vector3();
 const _t = new THREE.Vector3();
 const _n = new THREE.Vector3();
@@ -304,13 +304,6 @@ function centreCap(builder, rows, tx, tz, sign) {
   builder.orient(sign * tx, 0, sign * tz, start);
 }
 
-/** Lamp index range whose poles fall inside [s0 + margin, s1 − margin] (along = s + phase; lamp i at along = (i + ½)·spacing). */
-function lampRange(spacing, phase, s0, s1) {
-  const iMin = Math.ceil((s0 + LAMP_MARGIN + phase) / spacing - 0.5);
-  const iMax = Math.floor((s1 - LAMP_MARGIN + phase) / spacing - 0.5);
-  return [iMin, iMax];
-}
-
 export function buildSegmentPieces(seg, network, world, quality = 1) {
   const type = ROAD_TYPES[seg.type];
   const pieces = new PieceSet();
@@ -453,11 +446,8 @@ export function buildSegmentPieces(seg, network, world, quality = 1) {
 
   // --- street lamps (in step with the shader's analytic light pools) ---
   if (lm) {
-    const [iMin, iMax] = lampRange(lm.spacing, seg.phase, s0, s1);
-    for (let i = iMin; i <= iMax; i++) {
-      const s = (i + 0.5) * lm.spacing - seg.phase;
+    for (const { s, side } of roadLampStations(seg, lm)) {
       const f = frameAt(seg, s, network);
-      const side = lm.alternate ? ((((i % 2) + 2) % 2) === 0 ? 1 : -1) : 0;
       const lat = side * lm.poleLat;
       let y;
       if (side === 0) y = f.y + (type.centre[1] ? type.centre[1].pts[0][1] : 0);

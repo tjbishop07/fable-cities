@@ -13,6 +13,7 @@
  * hashString(id)))`), so the same seed always produces the same street.
  */
 import * as THREE from 'three';
+import { roadLampStations } from '../../shared/roadLamps.js';
 import { makeRng, hash2, hashString } from '../../shared/random.js';
 import { clamp } from '../../shared/math.js';
 import { GroundCover } from './PropGround.js';
@@ -23,7 +24,6 @@ const FOOTPRINT = {
   'res-low': [0.58, 0.52], 'res-high': [0.80, 0.72], 'com-low': [0.86, 0.80],
   'com-high': [0.90, 0.86], office: [0.88, 0.84], ind: [0.90, 0.86], default: [0.82, 0.78],
 };
-const LAMP_MARGIN = 3.0;            // roads keeps its lamps this far from a trimmed segment end
 const CAR_COLORS = [
   0xf2f3f4, 0xe8e9ea, 0xd8dade, 0xb9bdc0, 0x9aa0a5, 0x6d7377, 0x2f3438, 0x1b1e21,
   0x2d4a72, 0x38607f, 0x6b2f33, 0x8f3b2c, 0x35513c, 0x7a6a4f, 0xc9a227, 0x1f4a3c,
@@ -191,14 +191,8 @@ export class PropScatter {
     const lm = def && def.lamps;
     const out = [];
     if (!lm) return out;
-    const L = seg.length;
-    const s0 = Math.min(seg.trimA || 0, L), s1 = Math.max(s0, L - (seg.trimB || 0));
-    const iMin = Math.ceil((s0 + LAMP_MARGIN + seg.phase) / lm.spacing - 0.5);
-    const iMax = Math.floor((s1 - LAMP_MARGIN + seg.phase) / lm.spacing - 0.5);
-    for (let i = iMin; i <= iMax; i++) {
-      const s = (i + 0.5) * lm.spacing - seg.phase;
-      const side = lm.alternate ? (((i % 2) + 2) % 2 === 0 ? 1 : -1) : 1;
-      const e = this.edge(seg, s, side);
+    for (const { s, side } of roadLampStations(seg, lm)) {
+      const e = this.edge(seg, s, side || 1);
       if (!e) continue;
       const half = seg.width * 0.5;
       if (lm.kind === 'mast') {
@@ -269,6 +263,17 @@ export class PropScatter {
     if (!roads || !roads.api || !roads.segments) return this.counts;
     const types = roads.api.types || {};
 
+    for (const drive of world.services?.driveways || []) {
+      // Reserve both the sidewalk and the parking lane. Adjacent driveways may overlap.
+      for (const channel of ['k', 'p']) {
+        const key = `${drive.segmentId}:${drive.side}:${channel}`;
+        if (!this.slots.has(key)) this.slots.set(key, []);
+        this.slots.get(key).push([drive.s - drive.halfWidth, drive.s + drive.halfWidth]);
+      }
+      const dx = drive.edgeX - drive.gateX, dz = drive.edgeZ - drive.gateZ;
+      this.markPaved((drive.gateX + drive.edgeX) / 2, (drive.gateZ + drive.edgeZ) / 2,
+        drive.halfWidth, Math.hypot(dx, dz) / 2, Math.atan2(dx, dz));
+    }
     // junctions first: signals, stop signs and the name assembly own their corner of the kerb
     for (const node of roads.nodes.values()) this.junction(node, types);
     for (const seg of roads.segments.values()) {

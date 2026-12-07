@@ -10,6 +10,9 @@ import { clamp01, smoothstep } from '../../shared/math.js';
 
 import { SERVICE_TYPES } from '../../shared/infrastructure.js';
 
+import { serviceSite, siteTouchesRoad } from '../../shared/serviceSite.js';
+import { obbCorners, lotsOverlap } from '../../shared/footprints.js';
+
 export { SERVICE_TYPES };
 export const SERVICE_IDS = Object.keys(SERVICE_TYPES);
 export const UTILITY_IDS = ['power', 'water', 'sewage', 'garbage'];
@@ -91,35 +94,27 @@ export class ServicesModel {
     if (!id) return { ok: false, reason: `unknown service type "${type}"` };
     const def = SERVICE_TYPES[id];
     const world = this.world;
-    const hw = def.w / 2 + 2, hd = def.d / 2 + 2;
-    if (!world.inBounds(x - hw, z - hd) || !world.inBounds(x + hw, z + hd)) return { ok: false, reason: 'outside the map' };
+    const site = serviceSite(def, x, z, opts.yaw || 0);
+    const corners = obbCorners(site);
+    if (corners.some(p => !world.inBounds(p.x, p.z))) return { ok: false, reason: 'outside the map' };
     const terrain = world.terrain;
-    if (terrain.isWater(x, z) || terrain.isWater(x - hw, z - hd) || terrain.isWater(x + hw, z + hd) || terrain.isWater(x - hw, z + hd) || terrain.isWater(x + hw, z - hd)) {
-      return { ok: false, reason: 'cannot build on water' };
-    }
+    if (terrain.isWater(x, z) || corners.some(p => terrain.isWater(p.x, p.z))) return { ok: false, reason: 'cannot build on water' };
     if (!opts.free && this.economy.money < def.cost) return { ok: false, reason: 'not enough money' };
-    // overlap with other service buildings (axis-aligned bounds, footprints are compact)
+    if (!opts.ignoreRoads && siteTouchesRoad(site, world.roads?.api)) return { ok: false, reason: 'too close to a road' };
     for (const b of this.list) {
-      if (Math.abs(b.x - x) < (b.w + def.w) / 2 + 3 && Math.abs(b.z - z) < (b.d + def.d) / 2 + 3) return { ok: false, reason: 'overlaps another service building' };
+      if (lotsOverlap(site, serviceSite(SERVICE_TYPES[b.type], b.x, b.z, b.yaw))) return { ok: false, reason: 'overlaps another service building' };
     }
-    // overlap with zoned buildings
-    const buildings = world.buildings && world.buildings.list;
-    if (Array.isArray(buildings) && !opts.ignoreBuildings) {
-      for (const b of buildings) {
-        if (!b || typeof b.x !== 'number') continue;
-        const bw = (b.w || 16) / 2, bd = (b.d || 16) / 2;
-        if (Math.abs(b.x - x) < bw + hw && Math.abs(b.z - z) < bd + hd) return { ok: false, reason: 'overlaps a building' };
+    if (!opts.ignoreBuildings) {
+      for (const b of world.buildings?.list || []) {
+        if (!b || !Number.isFinite(b.x) || !Number.isFinite(b.z)) continue;
+        const occupied = b.w && b.d ? b : { ...b, w: b.w || 16, d: b.d || 16 };
+        if (lotsOverlap(site, occupied)) return { ok: false, reason: 'overlaps a building' };
+      }
+      for (const lot of world.zones?.lots || []) {
+        if (lotsOverlap(site, lot, 0)) return { ok: false, reason: 'overlaps zoned land' };
       }
     }
-    // overlap with roads (centre-line distance)
-    const roads = world.roads && world.roads.api;
-    if (roads && typeof roads.nearest === 'function' && !opts.ignoreRoads) {
-      try {
-        const hit = roads.nearest(x, z, Math.max(hw, hd) + 14);
-        if (hit && hit.segment && hit.distance < Math.min(hw, hd) + (hit.segment.width || 12) / 2) return { ok: false, reason: 'too close to a road' };
-      } catch (_) { /* roads api not ready */ }
-    }
-    return { ok: true, type: id, def };
+    return { ok: true, type: id, def, site };
   }
 
   /**
@@ -152,24 +147,9 @@ export class ServicesModel {
       efficiency: 1,
       flattened: false,
     };
-    // terrace the whole lot (building + lawn + kerb) if the terrain module offers it: the pad then
-    // sits flush on level ground and the visuals need no retaining wall
-    const tapi = world.terrain.api;
-    if (tapi) {
-      try {
-        const yaw = rec.yaw, c = Math.abs(Math.cos(yaw)), s = Math.abs(Math.sin(yaw));
-        const hw = (def.w + 15) / 2, hd = (def.d + 15) / 2;
-        const ex = hw * c + hd * s, ez = hw * s + hd * c;
-        if (typeof tapi.flattenRect === 'function') {
-          const level = tapi.flattenRect(x - ex, z - ez, x + ex, z + ez, undefined, 10);
-          if (Number.isFinite(level)) { rec.y = level; rec.flattened = true; }
-        } else if (typeof tapi.flatten === 'function') {
-          const cell = world.toCell(x - ex, z - ez);
-          const level = tapi.flatten(cell.cx, cell.cz, Math.ceil(ex * 2 / world.cellSize), Math.ceil(ez * 2 / world.cellSize), undefined);
-          if (Number.isFinite(level)) { rec.y = level; rec.flattened = true; }
-        }
-      } catch (_) { /* optional */ }
-    }
+    // Taper the terrain edit inside the same rotated boundary that passed the clearance check.
+    const level = world.terrain.api?.flattenSite?.(check.site);
+    if (Number.isFinite(level)) { rec.y = level; rec.flattened = true; }
     if (!opts.free) this.economy.money -= def.cost;
     this.list.push(rec);
     this._byId.set(rec.id, rec);

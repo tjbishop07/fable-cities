@@ -180,6 +180,24 @@ export class TerrainChunks {
   }
 }
 
+/** Height on the same pair of triangles used by writeIndices, at a given terrain LOD. */
+function terrainMeshHeight(hm, x, z, stride) {
+  const last = hm.N - 1, step = stride * hm.spacing;
+  const fx = THREE.MathUtils.clamp((x + hm.half) / step, 0, last / stride);
+  const fz = THREE.MathUtils.clamp((z + hm.half) / step, 0, last / stride);
+  const i = Math.min(Math.floor(fx), last / stride - 1), j = Math.min(Math.floor(fz), last / stride - 1);
+  const u = fx - i, v = fz - j;
+  const k = (j * hm.N + i) * stride, row = stride * hm.N;
+  const b = hm.data[k + stride], c = hm.data[k + row];
+  if (u + v <= 1) return hm.data[k] * (1 - u - v) + b * u + c * v;
+  return hm.data[k + row + stride] * (u + v - 1) + b * (1 - v) + c * (1 - u);
+}
+
+/** Terrain-following pavement must clear the rendered triangles at both street-level zooms. */
+export function pavementBaseHeight(hm, x, z) {
+  return Math.max(terrainMeshHeight(hm, x, z, 1), terrainMeshHeight(hm, x, z, 2));
+}
+
 /** Grid geometry for one chunk at a given segment count, heights read straight from the heightmap grid. */
 export function buildChunkGeometry(hm, x0, z0, size, segs, skirtDepth) {
   const n = segs + 1;

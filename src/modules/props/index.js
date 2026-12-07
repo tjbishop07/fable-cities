@@ -59,6 +59,7 @@ export async function init(ctx) {
   const bump = () => schedule(0.3);
   offs.push(events.on('roads:changed', bump));
   offs.push(events.on('zones:changed', bump));
+  offs.push(events.on('services:driveways', bump));
   offs.push(events.on('building:added', () => schedule(1.2)));
   offs.push(events.on('building:removed', () => schedule(1.2)));
   offs.push(events.on('terrain:ready', () => schedule(0.4)));

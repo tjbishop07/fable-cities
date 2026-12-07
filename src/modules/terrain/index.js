@@ -5,11 +5,12 @@
  * Fills `world.terrain` (see ARCHITECTURE.md §4/§5) and emits `terrain:ready`.
  */
 import * as THREE from 'three';
+import { serviceSite } from '../../shared/serviceSite.js';
 import { Heightmap } from './Heightmap.js';
 import { makeGroundControl } from './GroundControl.js';
 import { loadLayerArrays, makeNoiseTexture, makeWaterNormalTexture } from './textures.js';
 import { createTerrainMaterial } from './TerrainMaterial.js';
-import { TerrainChunks } from './TerrainChunks.js';
+import { TerrainChunks, pavementBaseHeight } from './TerrainChunks.js';
 import { Water } from './Water.js';
 import { Vegetation } from './Vegetation.js';
 import { clamp, smoothstep, lerp } from '../../shared/math.js';
@@ -188,6 +189,7 @@ export async function init(ctx) {
 
   terrain.api = {
     heightmap: hm,
+    pavementBase: (x, z) => pavementBaseHeight(hm, x, z),
     /** Slope 0 (flat) … 1 (vertical) */
     slope: (x, z) => hm.getSlope(x, z),
     /** Biome label at a point: water | wetland | beach | rock | forest | meadow | grass */
@@ -215,6 +217,13 @@ export async function init(ctx) {
     flatten: (cx, cz, w = 1, d = 1, y) => {
       const x0 = -world.half + cx * world.cellSize, z0 = -world.half + cz * world.cellSize;
       return terrain.api.flattenRect(x0, z0, x0 + w * world.cellSize, z0 + d * world.cellSize, y);
+    },
+    flattenSite: (site) => {
+      const y = Math.max(hm.getHeight(site.x, site.z), hm.waterLevel + 0.6);
+      const r = hm.flattenSite(site, y);
+      const b = hm.gridToWorld(r.i0, r.j0, r.i1, r.j1);
+      pushDirty(r, b.x0, b.z0, b.x1, b.z1);
+      return y;
     },
     /** Flatten a world-space rectangle; `falloff` metres of smooth blend outside. */
     flattenRect: (x0, z0, x1, z1, y, falloff = 6) => {
@@ -285,7 +294,9 @@ export async function init(ctx) {
     for (const s of list) {
       if (s._terrainCleared) continue;
       s._terrainCleared = true;
-      vegetation.clearOriented(s.x, s.z, s.w || 16, s.d || 16, s.yaw || 0, 5);
+      const site = serviceSite({ id: s.type, w: s.w || 16, d: s.d || 16 }, s.x, s.z, s.yaw);
+      // Vegetation takes a 2D rotation in XZ, opposite to Three.js rotation.y.
+      vegetation.clearOriented(site.x, site.z, site.w, site.d, -site.yaw);
     }
   };
   events.on('service:added', clearServices);
