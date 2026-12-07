@@ -1,13 +1,11 @@
 /**
  * Zoning brush — drag a marquee or paint freehand, with a live per-cell preview that only shows
- * the cells the zoning module would really create (queried through zones.api.cellAt, so the
- * preview is oriented to the road exactly like the finished zone).
+ * the road-aligned tiles the zoning grid will paint.
  *
  *   LMB drag      rectangle fill        Shift + LMB drag   freehand brush
  *   RMB           erase (same modes)    [ / ]              brush size 1…5 cells
  */
 import { PAL, lin } from './gfx.js';
-import { drawFootprint } from './shapes.js';
 
 const FALLBACK_COLORS = {
   'res-low': '#8fd95a', 'res-high': '#2ea86f', 'com-low': '#62c6ff',
@@ -41,29 +39,7 @@ export function createZoneTool(env) {
 
   /** Cells the zoning grid would actually paint inside an axis-aligned world rect. */
   function cellsInRect(x0, z0, x1, z1) {
-    const a = api();
-    if (!a || typeof a.cellAt !== 'function') return [];
-    if (x0 > x1) { const t = x0; x0 = x1; x1 = t; }
-    if (z0 > z1) { const t = z0; z0 = z1; z1 = t; }
-    const step = world.cellSize * 0.5;
-    const nx = Math.min(160, Math.ceil((x1 - x0) / step) + 1);
-    const nz = Math.min(160, Math.ceil((z1 - z0) / step) + 1);
-    const seen = new Set();
-    const out = [];
-    for (let j = 0; j <= nz; j++) {
-      for (let i = 0; i <= nx; i++) {
-        const x = x0 + Math.min(x1 - x0, i * step);
-        const z = z0 + Math.min(z1 - z0, j * step);
-        const c = a.cellAt(x, z);
-        if (!c) continue;
-        if (c.x < x0 || c.x > x1 || c.z < z0 || c.z > z1) continue;
-        const k = c.cx + ',' + c.cz;
-        if (seen.has(k)) continue;
-        seen.add(k);
-        out.push(c);
-      }
-    }
-    return out;
+    return api()?.previewPaintRect(x0, z0, x1, z1) || [];
   }
 
   function brushRect(p) {
@@ -76,7 +52,7 @@ export function createZoneTool(env) {
     if (staged) return staged.cells;
     const g = env.ground();
     if (!g) return [];
-    if (S.drag && S.drag.mode === 'rect') {
+    if (S.drag?.mode === 'rect' && env.input.drag?.active) {
       const d = S.drag;
       return cellsInRect(d.x0, d.z0, g.x, g.z);
     }
@@ -133,12 +109,8 @@ export function createZoneTool(env) {
       const d = S.drag;
       const end = env.lastGround || g;
       if (d.mode === 'rect') {
-        const cells = cellsInRect(d.x0, d.z0, end.x, end.z);
-        if (cells.length) paint(cells, S.erase ? null : S.type);
-        else if (env.click || env.rightClick) {
-          const r = brushRect(end);
-          paint(cellsInRect(r.x0, r.z0, r.x1, r.z1), S.erase ? null : S.type);
-        }
+        const r = env.click || env.rightClick ? brushRect(end) : { x0: d.x0, z0: d.z0, x1: end.x, z1: end.z };
+        paint(cellsInRect(r.x0, r.z0, r.x1, r.z1), S.erase ? null : S.type);
       }
       S.drag = null;
     }
@@ -152,6 +124,7 @@ export function createZoneTool(env) {
     const erase = staged ? staged.erase : (S.drag ? S.erase : env.input.buttonDown(2));
     const type = staged ? staged.type : S.type;
     const col = erase ? PAL.bad : zoneColor(type);
+    const line = { color: erase ? PAL.badHi : PAL.accentHi, width: 2, alpha: 0.9, glow: 0.7 };
     for (const c of cells) {
       const q = c.corners;
       const p = [];
@@ -160,25 +133,12 @@ export function createZoneTool(env) {
         p.push({ x, y: groundY(x, z) + 0.03, z });
       }
       fill.quad(p[0], p[1], p[2], p[3], [0, 0, 1, 0, 1, 1, 0, 1], col, [erase ? 0.75 : 0.85, erase ? 4 : 2, 2.2, 0]);
+      for (let edge = 0; edge < 4; edge++) {
+        if (c.border & (1 << edge)) vec.polyline([p[edge], p[(edge + 1) % 4]], line);
+      }
     }
     const g = staged ? staged.at : env.ground();
     if (!g) return;
-    // marquee / brush frame
-    if (S.drag && S.drag.mode === 'rect' && !staged) {
-      const d = S.drag;
-      const box = { x: (d.x0 + g.x) / 2, z: (d.z0 + g.z) / 2, w: Math.abs(g.x - d.x0), d: Math.abs(g.z - d.z0), yaw: 0 };
-      if (box.w > 1 && box.d > 1) {
-        drawFootprint(env, box, erase ? PAL.badHi : PAL.accentHi, { width: 2.2, dash: 0, glow: 1.0, corner: 2, brackets: true });
-      }
-    } else if (!staged) {
-      const r = brushRect(g);
-      const box = { x: g.x, z: g.z, w: r.x1 - r.x0, d: r.z1 - r.z0, yaw: 0 };
-      drawFootprint(env, box, erase ? PAL.badHi : PAL.accentHi, { width: 1.8, dash: 2.4, glow: 0.7, corner: 1.5, alpha: 0.8 });
-    } else if (staged.rect) {
-      const r = staged.rect;
-      const box = { x: (r.x0 + r.x1) / 2, z: (r.z0 + r.z1) / 2, w: Math.abs(r.x1 - r.x0), d: Math.abs(r.z1 - r.z0), yaw: 0 };
-      drawFootprint(env, box, erase ? PAL.badHi : PAL.accentHi, { width: 2.2, glow: 1.0, corner: 2, brackets: true });
-    }
     const area = cells.length * world.cellSize * world.cellSize;
     const chip = env.nextChip();
     chip.set({
@@ -188,7 +148,6 @@ export function createZoneTool(env) {
       tone: erase ? 'bad' : 'accent',
     });
     chip.place(g.x, groundY(g.x, g.z) + 6.5, g.z);
-    void vec;
   }
 
   function stage(spec) {
@@ -197,7 +156,7 @@ export function createZoneTool(env) {
     const rect = spec.rect || null;
     const cells = rect ? cellsInRect(rect.x0, rect.z0, rect.x1, rect.z1) : [];
     S.staged = {
-      cells, rect, type: S.type, erase: !!spec.erase,
+      cells, type: S.type, erase: !!spec.erase,
       at: spec.at || (rect ? { x: (rect.x0 + rect.x1) / 2, z: (rect.z0 + rect.z1) / 2 } : null),
     };
   }

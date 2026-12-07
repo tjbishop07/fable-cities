@@ -71,6 +71,7 @@ export class TrafficSim {
     this.vehicles = [];
     this.peds = [];
     this.target = 0;
+    this.demand = null;
     this.pedTarget = 0;
     this.frame = 0;
     this.ticket = 1;
@@ -99,6 +100,7 @@ export class TrafficSim {
         route.push(next.idx);
         last = next;
       }
+      if (veh.origin != null && route.length < veh.route.length - veh.ri) veh.arrivalS = last.poly.len;
       veh.route = route;
       veh.ri = 0;
       if (route.length === 1) this._extendRoute(veh);
@@ -148,6 +150,17 @@ export class TrafficSim {
     return true;
   }
 
+  setDemand(demand) {
+    this.demand = demand;
+    // A district can empty while another grows, leaving the citywide fleet size unchanged.
+    let kept = 0;
+    for (const v of this.vehicles) {
+      if (v.origin != null && !demand.buildings.has(v.origin)) this._release(v);
+      else this.vehicles[kept++] = v;
+    }
+    this.vehicles.length = kept;
+  }
+
   spawn(count, hint) {
     const net = this.net;
     if (!net.ready) return 0;
@@ -155,9 +168,12 @@ export class TrafficSim {
     for (let i = 0; i < count; i++) {
       let placed = false;
       for (let tries = 0; tries < 6 && !placed; tries++) {
-        let li = -1;
-        if (hint && this.rng() < 0.55) li = hint();
-        if (li < 0) li = net.randomLane(this.rng());
+        // Explicit showcase bursts keep their camera hint. Ordinary trips always use a local origin.
+        const source = hint ? null : this.demand?.pick(this.rng);
+        if (this.demand && !hint && !source) return made;
+        let li;
+        if (source) li = source.lanes[Math.floor(this.rng() * source.lanes.length)];
+        else li = hint && this.rng() < 0.55 ? hint() : net.randomLane(this.rng());
         if (li < 0) return made;
         const el = net.elements[li];
         if (!el || el.kind !== 0) continue;
@@ -165,9 +181,18 @@ export class TrafficSim {
         const spec = VEHICLE_SPECS[id];
         if ((id === 'bus' || id === 'truck') && el.rank < 2) continue;
         if (el.poly.len < spec.len * 2.2) continue;
-        const s = 1.0 + this.rng() * (el.poly.len - spec.len - 2);
+        const margin = spec.len / 2 + 1;
+        const end = el.poly.len - margin;
+        let s;
+        if (source) {
+          const fraction = el.dir > 0 ? source.fraction : 1 - source.fraction;
+          const offset = (this.rng() - 0.5) * source.width;
+          s = Math.max(margin, Math.min(end, fraction * el.poly.len + offset));
+        } else {
+          s = margin + this.rng() * (end - margin);
+        }
         if (!this._clear(li, s, spec.len * 0.5)) continue;
-        const v = this._makeVehicle(id, spec, li, s);
+        const v = this._makeVehicle(id, spec, li, s, source?.buildingId);
         this.vehicles.push(v);
         made++;
         placed = true;
@@ -176,20 +201,23 @@ export class TrafficSim {
     return made;
   }
 
-  _makeVehicle(id, spec, elemIdx, s) {
+  _makeVehicle(id, spec, elemIdx, s, origin) {
     const rng = this.rng;
     const el = this.net.elements[elemIdx];
+    const pos = polyAt(el.poly, s);
     const veh = {
-      id: this.nextId++, type: id, kind: KIND[spec.kind] || 'car', spec, elem: elemIdx, s, v: el.speed * 0.55,
+      id: this.nextId++, origin, type: id, kind: KIND[spec.kind] || 'car', spec, elem: elemIdx, s, v: el.speed * 0.55,
       route: [elemIdx], ri: 0, half: spec.len * 0.5,
-      x: 0, y: 0, z: 0, yaw: 0, pitch: 0, spin: 0, steer: 0, yawRate: 0, speedRatio: 1, segmentId: null,
+      x: pos.x, y: pos.y, z: pos.z, yaw: Math.atan2(pos.tx, pos.tz), pitch: -Math.asin(pos.ty),
+      spin: 0, steer: 0, yawRate: 0, speedRatio: 1, segmentId: el.segmentId,
       brake: 0, wait: 0, vf: 0.86 + rng() * 0.24, paint: (rng() * 1e6) | 0, box: (rng() * 1e6) | 0,
       stopDist: Infinity, bidx: -1, dist: 0, dead: false, prevYaw: 0, seed: rng(),
       blink: 0, blinkSide: 0,
       sl: 1 + (rng() - 0.5) * 0.055, sw: 1 + (rng() - 0.5) * 0.040, sh: 1 + (rng() - 0.5) * 0.045,
     };
     veh.half = spec.len * 0.5 * veh.sl;
-    this._extendRoute(veh);
+    if (origin == null) this._extendRoute(veh);
+    else this._planTrip(veh);
     return veh;
   }
 
@@ -212,7 +240,32 @@ export class TrafficSim {
     return made;
   }
 
+  _planTrip(veh) {
+    const start = this.net.elements[veh.elem];
+    // A lone building can still send a car down its street. End that trip at the road end
+    // if no developed destination is reachable within this frame's routing budget.
+    veh.arrivalS = start.poly.len;
+    for (let i = 0; i < 3; i++) {
+      const dest = this.demand.pick(this.rng);
+      const goal = dest.lanes[Math.floor(this.rng() * dest.lanes.length)];
+      const lane = this.net.elements[goal];
+      const arrival = (lane.dir > 0 ? dest.fraction : 1 - dest.fraction) * lane.poly.len;
+      if (goal === veh.elem) {
+        if (arrival < veh.s + veh.spec.len * 2) continue;
+      } else {
+        if (!this._astar) return;
+        this._astar--;
+        const path = this.net.route(veh.elem, goal);
+        if (!path) continue;
+        veh.route = path;
+      }
+      veh.arrivalS = arrival;
+      return;
+    }
+  }
+
   _extendRoute(veh) {
+    if (veh.origin != null) return false;
     const net = this.net;
     const last = veh.route[veh.route.length - 1];
     const lastEl = net.elements[last];
@@ -470,6 +523,10 @@ export class TrafficSim {
     }
     if (veh.route.length - veh.ri < 3) this._extendRoute(veh);
 
+    if (veh.origin != null && veh.ri === veh.route.length - 1 && veh.s >= veh.arrivalS) {
+      veh.dead = true;
+      return;
+    }
     const q = polyAt(el.poly, veh.s);
     veh.x = q.x; veh.y = q.y; veh.z = q.z;
     const yaw = Math.atan2(q.tx, q.tz);

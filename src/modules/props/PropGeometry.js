@@ -1,6 +1,6 @@
 /**
  * props — procedural geometry for the street furniture that has no CC0 model:
- * street trees, tree grates, traffic signals, sign posts/panels, bus shelters,
+ * park trees, traffic signals, sign posts/panels, bus shelters,
  * hedges, picket and chain-link fences, bollards and the lamp halo billboard.
  *
  * Local space convention: origin sits on the ground under the object, +Y up, +Z is the
@@ -225,17 +225,6 @@ export function makeShrub(seed, style = 0) {
     cards.push(card(size, size * R(0.8, 1.0), p, faceQuat(dir, R(0, 6.283)), nrm, shade));
   }
   P.add('hedge_leaf', mergeGeometries(cards, false));
-  return P.finish();
-}
-
-/** Cast-iron tree grate + the soil ring under it (sits flush in the sidewalk). */
-export function makeTreePit(r = 0.78) {
-  const P = new Parts();
-  P.add('soil', at(cyl(r * 0.94, r * 0.94, 0.05, 12), 0, 0.015, 0));
-  const grate = new THREE.CircleGeometry(r, 20);
-  grate.rotateX(-Math.PI / 2);
-  P.add('grate', at(grate, 0, 0.055, 0));
-  P.add('curb_ring', at(cyl(r + 0.075, r + 0.075, 0.13, 14, true), 0, 0.065, 0));
   return P.finish();
 }
 

@@ -14,10 +14,9 @@
 import { GeomBuilder, LAYOUT_BASIC, LAYOUT_ROAD, LAYOUT_SKIRT } from './GeomBuilder.js';
 import { ROAD_TYPES, TERRAIN, SURFACE, BURY, SKIN, SHOULDER_DIRT, surfaceOffset, lampHeadLat } from './RoadTypes.js';
 import { roadLampStations } from '../../shared/roadLamps.js';
-import { hash2, hashString, makeRng } from '../../shared/random.js';
 import * as THREE from 'three';
 
-const ROAD_LAYOUT_MATS = new Set(['asphalt_local', 'asphalt_avenue', 'asphalt_highway', 'sidewalk', 'curb', 'granite', 'median', 'soil']);
+const ROAD_LAYOUT_MATS = new Set(['asphalt_local', 'asphalt_avenue', 'asphalt_highway', 'sidewalk', 'curb', 'granite', 'median']);
 export const layoutFor = (mat) => (ROAD_LAYOUT_MATS.has(mat) ? LAYOUT_ROAD : mat === 'skirt' ? LAYOUT_SKIRT : LAYOUT_BASIC);
 const NO_MARK = 1e5;
 const _p = new THREE.Vector3();
@@ -25,7 +24,7 @@ const _t = new THREE.Vector3();
 const _n = new THREE.Vector3();
 
 class PieceSet {
-  constructor() { this.builders = new Map(); this.trees = []; this.posts = []; this.lamps = []; }
+  constructor() { this.builders = new Map(); this.posts = []; this.lamps = []; }
   get(mat) {
     let b = this.builders.get(mat);
     if (!b) { b = new GeomBuilder(layoutFor(mat)); this.builders.set(mat, b); }
@@ -46,8 +45,8 @@ class PieceSet {
         bbox.maxX = Math.max(bbox.maxX, bb.maxX); bbox.maxY = Math.max(bbox.maxY, bb.maxY); bbox.maxZ = Math.max(bbox.maxZ, bb.maxZ);
       }
     }
-    if (!bbox && !this.trees.length && !this.posts.length && !this.lamps.length) return null;
-    return { byMat, bbox, trees: this.trees, posts: this.posts, lamps: this.lamps };
+    if (!bbox && !this.posts.length && !this.lamps.length) return null;
+    return { byMat, bbox, posts: this.posts, lamps: this.lamps };
   }
 }
 
@@ -271,25 +270,6 @@ export function mouthRows(seg, end, network, world) {
   return rows;
 }
 
-/** A dished bare-soil planting pit around a median tree: rim at the turf, centre 4 cm lower, AO on the rim. */
-function addTreePit(pieces, x, y, z, r) {
-  if (!(r > 0.15)) return;
-  const b = pieces.get('soil');
-  const start = b.triCount;
-  const mk = (px, pz, py, dark) => b.vertex({
-    position: [px, py, pz], uv: [px, pz], aRoad: [px - x, pz - z, 400, 400], aTurns: [0, 0], aSeg: [0], aDark: [dark],
-  });
-  const centre = mk(x, z, y - 0.045, 0.16);
-  const N = 12;
-  const ring = [];
-  for (let i = 0; i < N; i++) {
-    const a = (i / N) * Math.PI * 2;
-    ring.push(mk(x + Math.cos(a) * r, z + Math.sin(a) * r, y + 0.012, 0.62));
-  }
-  b.fan(centre, ring, true);
-  b.orient(0, 1, 0, start);
-}
-
 function centreCap(builder, rows, tx, tz, sign) {
   // rows: array of strips' point rows at one station; union them into one polygon and fan it
   const poly = [];
@@ -397,20 +377,6 @@ export function buildSegmentPieces(seg, network, world, quality = 1) {
       if (seg.capB && !seg.bridgeB) {
         const f = clist[clist.length - 1];
         centreCap(pieces.get(capMat), type.centre.map((st) => evalProfile(f.x, f.z, f.rx, f.rz, f.y, scaled(st.pts, noseScale(f.s)), world)), f.tx, f.tz, 1);
-      }
-      // median trees
-      if (type.trees) {
-        const rng = makeRng(hash2(world.seed, hashString(seg.id + ':trees')));
-        const tr = type.trees;
-        let s = c0 + tr.minFromEnd + rng() * tr.spacing * 0.5;
-        while (s < c1 - tr.minFromEnd) {
-          const f = frameAt(seg, s, network);
-          const medianTop = type.centre[1] ? type.centre[1].pts[0][1] : 0.14;
-          pieces.trees.push({ x: f.x, y: f.y + medianTop - 0.05, z: f.z, scale: 0.85 + rng() * 0.4, yaw: rng() * Math.PI * 2, tint: 0.85 + rng() * 0.3 });
-          // dished planting pit: bare soil with an AO-dark rim, so the tree stands in a bed, not in turf
-          if (tr.pit) addTreePit(pieces, f.x, f.y + medianTop, f.z, Math.min(tr.pit, type.medianHalf - 0.3));
-          s += tr.spacing + (rng() - 0.5) * 2 * tr.jitter;
-        }
       }
     }
   }

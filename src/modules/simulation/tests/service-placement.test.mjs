@@ -177,18 +177,18 @@ test('a tower away from a street keeps its paved gate entrance', () => {
 test('placing a tower clears existing sidewalk furniture at the entrance and removing it releases the kerb', () => {
   const { world, model, events, network } = newCity();
   network.build([{ x: -100, z: 0 }, { x: 100, z: 0 }], 'local');
-  const kinds = new Map(['tree_pit', 'bench', 'bin', 'sign_post', 'hydrant', 'car_sedan', 'car_van']
+  const kinds = new Map(['bench', 'bin', 'sign_post', 'hydrant', 'car_sedan', 'car_van']
     .map(key => [key, { items: [] }]));
   const scatter = new PropScatter({ world }, { kinds, modelSizes: {} });
   scatter.scatter();
-  const tree = kinds.get('tree_pit').items.find(p => Math.abs(p.x) < 60);
-  assert.ok(tree);
-  const side = Math.sign(tree.z);
-  const tower = model.place('water', tree.x, side * 28, { free: true, yaw: side > 0 ? Math.PI : 0 });
+  const bench = kinds.get('bench').items.find(p => Math.abs(p.x) < 60);
+  assert.ok(bench);
+  const side = Math.sign(bench.z);
+  const tower = model.place('water', bench.x, side * 28, { free: true, yaw: side > 0 ? Math.PI : 0 });
   assert.ok(tower);
   servicePavement(world, events, model);
   const [drive] = world.services.driveways;
-  assert.ok(Math.abs(tree.x - drive.edgeX) < drive.halfWidth, 'original tree stood in this opening');
+  assert.ok(Math.abs(bench.x - drive.edgeX) < drive.halfWidth, 'original bench stood in this opening');
   scatter.scatter();
   for (const [key, kind] of kinds) for (const item of kind.items) {
     assert.ok(Math.sign(item.z) !== side || Math.abs(item.x - drive.edgeX) > drive.halfWidth,
@@ -197,5 +197,5 @@ test('placing a tower clears existing sidewalk furniture at the entrance and rem
   model.remove(tower.id);
   servicePavement(world, events, model);
   scatter.scatter();
-  assert.ok(kinds.get('tree_pit').items.some(p => p.x === tree.x && p.z === tree.z));
+  assert.ok(kinds.get('bench').items.some(p => p.x === bench.x && p.z === bench.z));
 });

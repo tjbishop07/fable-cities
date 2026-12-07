@@ -95,7 +95,6 @@ export const ROAD_TYPES = {
       { mat: 'curb', uv: 'along', pts: [[1.21, 0.11, 1, 0.72], [1.26, 0.17], [1.43, 0.17], [1.47, 0.12, 1, 0.32], [1.5, 0, 1, 0.62]] },
     ],
     centreGap: { intersection: 4.6, deadEnd: 0.8 },
-    trees: { spacing: 13, jitter: 2.5, minFromEnd: 8, pit: 0.75 },
     laneOffsets: [3.375, 7.125],
     lines: [
       { off: 1.75, hw: -0.06, on: 1, period: 1 },
