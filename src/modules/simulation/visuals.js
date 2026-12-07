@@ -211,7 +211,7 @@ export class ServiceVisuals {
     const byKey = new Map();
     const push = (key, geo) => { if (!byKey.has(key)) byKey.set(key, []); byKey.get(key).push(geo); };
     const world = this.ctx.world;
-    const smoke = [];
+    const smoke = [], driveways = [];
     for (const b of this.services.list) {
       const def = SERVICE_TYPES[b.type];
       const recipe = RECIPES[b.type];
@@ -244,7 +244,10 @@ export class ServiceVisuals {
         lm.premultiply(_m);
         for (const { key, geo } of parts) push(key, geo.applyMatrix4(lm));
       }
-      for (const acc of P.access) buildDriveway(push, world, acc, _m);
+      for (const acc of P.access) {
+        const frontage = buildDriveway(push, world, acc, _m);
+        if (frontage) driveways.push(frontage);
+      }
       for (const sm of P.smoke) {
         const p = new THREE.Vector3(sm.x, sm.y, sm.z).applyMatrix4(_m);
         smoke.push({ ...sm, x: p.x, y: p.y, z: p.z });
@@ -278,6 +281,13 @@ export class ServiceVisuals {
       if (key === 'mesh' || key === 'streak') mesh.renderOrder = 4;
       this.group.add(mesh);
       this.meshes.set(key, mesh);
+    }
+    // Re-scatter the street furniture only when an entrance moves, opens or closes.
+    const layout = JSON.stringify(driveways);
+    if (layout !== this._drivewayLayout) {
+      this._drivewayLayout = layout;
+      world.services.driveways = driveways;
+      this.ctx.events.emit('services:driveways', driveways);
     }
     this._applySmoke(smoke);
   }

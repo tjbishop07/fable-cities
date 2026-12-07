@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { roadLampStations } from '../../shared/roadLamps.js';
 
 const SAMPLE_SPACING = 0.5; // resolve grade changes at the edge of a flattened lot
 const GROUND_CLEARANCE = 0.12;
@@ -14,16 +15,29 @@ function roadMouth(roads, tip, forward, lateral, width) {
   const side = Math.sign((tip.z - hit.point.z) * tangent.x - (tip.x - hit.point.x) * tangent.z) || 1;
   const orientation = Math.sign(lateral.x * tangent.x + lateral.z * tangent.z) || 1;
   // Keep the whole mouth on the segment even when the gate faces the end of a street.
-  const halfSpan = Math.min((width / 2 + 0.32) / segment.length, 0.5);
-  const centre = THREE.MathUtils.clamp(hit.t, halfSpan, 1 - halfSpan);
-  const edgeAt = offset => roads.sampleEdge(segment.id, centre + orientation * offset / segment.length, side);
+  const type = roads.types?.[segment.type];
+  const halfWidth = width / 2 + 0.4;
+  const lo = Math.min((segment.trimA || 0) + halfWidth, segment.length / 2);
+  const hi = Math.max(segment.length - (segment.trimB || 0) - halfWidth, segment.length / 2);
+  let s = THREE.MathUtils.clamp(hit.t * segment.length, lo, hi);
+  // Street lights belong to the road. Bend the approach just enough to pass beside a pole.
+  const clearance = halfWidth + 0.5;
+  for (const pole of roadLampStations(segment, type?.definition?.lamps)) {
+    if (pole.side !== side || Math.abs(s - pole.s) >= clearance) continue;
+    const left = pole.s - clearance, right = pole.s + clearance;
+    if (left >= lo && (s < pole.s || right > hi)) s = left;
+    else if (right <= hi) s = right;
+  }
+  const edgeAt = offset => roads.sampleEdge(segment.id, (s + orientation * offset) / segment.length, side);
   const edge = edgeAt(0);
   if (!edge) return null;
   const delta = new THREE.Vector3(edge.x - tip.x, 0, edge.z - tip.z);
   if (delta.dot(forward) <= 0 || delta.length() > 45) return null;
-  const type = roads.types?.[segment.type];
   const sidewalkWidth = type?.carriageway != null ? (segment.width - type.carriageway) / 2 : 2.2;
-  return { edgeAt, distance: delta.length(), sidewalkWidth, hasSidewalk: type?.sidewalk !== 0 };
+  return {
+    edgeAt, distance: delta.length(), sidewalkWidth, hasSidewalk: type?.sidewalk !== 0,
+    frontage: { segmentId: segment.id, side, s, halfWidth, edgeX: edge.x, edgeZ: edge.z },
+  };
 }
 
 // A band samples the same cross sections as the pavement. This keeps the paint and kerbs
@@ -119,4 +133,6 @@ export function buildDriveway(push, world, access, matrix) {
   pavement.computeBoundingBox();
   const { min, max } = pavement.boundingBox;
   world.terrain.api?.clearVegetationRect?.(min.x - 1.5, min.z - 1.5, max.x + 1.5, max.z + 1.5);
+  const gate = columnAt(0)[0];
+  return { ...mouth.frontage, gateX: gate.x, gateZ: gate.z };
 }

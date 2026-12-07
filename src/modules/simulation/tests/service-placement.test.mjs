@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import * as THREE from 'three';
+import { PropScatter } from '../../props/PropScatter.js';
 import { buildSegmentPieces } from '../../roads/RoadMesher.js';
 import { mergeRaw } from '../../roads/GeomBuilder.js';
 import { publicTypes } from '../../roads/RoadTypes.js';
@@ -136,19 +137,28 @@ for (const [roadType, side] of [['local', 1], ['avenue', -1]]) {
     const tower = model.place('water', x, z, { yaw: Math.atan2(0.6 * side, -0.8 * side), free: true });
     assert.ok(tower);
     const ground = [2, 4].map(step => new THREE.Mesh(buildChunkGeometry(hm, -40, -40, 80, 80 / step, 1)));
-    const street = [...buildSegmentPieces(road, network, world).byMat.values()]
+    const pieces = buildSegmentPieces(road, network, world);
+    const street = [...pieces.byMat.values()]
       .map(raw => new THREE.Mesh(mergeRaw([raw], raw.layout), new THREE.MeshBasicMaterial({ side: THREE.DoubleSide })));
     const terrainBefore = hm.data.slice();
     const pavement = servicePavement(world, events, model);
     const laneEdge = world.roads.api.types[roadType].carriageway / 2;
+    const [drive] = world.services.driveways;
+    const streetOffset = drive.edgeX * 0.8 + drive.edgeZ * 0.6;
+    assert.ok(Math.abs(streetOffset) < 4.1, 'mouth stays close to the gate');
+    for (const pole of pieces.lamps) assert.equal(surfaceY(pavement, pole.x, pole.z), -Infinity);
+    const pointOnDrive = (along, across) => {
+      const blend = THREE.MathUtils.clamp((setback - 17 - across) / 5, 0, 1);
+      return pos(along + blend * streetOffset, across);
+    };
     for (const along of [-2.6, 0, 2.6]) {
       for (let across = setback - 9.1; across >= laneEdge - 0.2; across -= 0.25) {
-        const p = pos(along, across);
+        const p = pointOnDrive(along, across);
         const y = surfaceY(pavement, p.x, p.z);
         const other = Math.max(surfaceY(street, p.x, p.z), surfaceY(ground, p.x, p.z));
         assert.ok(y > other, `driveway buried or missing at (${along}, ${across}): pavement ${y}, ground or street ${other}`);
       }
-      const lip = pos(along, laneEdge - 0.2);
+      const lip = pointOnDrive(along, laneEdge - 0.2);
       const step = surfaceY(pavement, lip.x, lip.z) - surfaceY(street, lip.x, lip.z);
       assert.ok(step > 0 && step < 0.15, `driveway lip meets the driving surface: ${step}`);
     }
@@ -162,4 +172,30 @@ test('a tower away from a street keeps its paved gate entrance', () => {
   const pavement = servicePavement(world, events, model);
   for (const z of [9.1, 12, 14, 16.9]) assert.ok(surfaceY(pavement, 0, z) > world.terrain.getHeight(0, z));
   assert.equal(surfaceY(pavement, 0, 19), -Infinity);
+});
+
+test('placing a tower clears existing sidewalk furniture at the entrance and removing it releases the kerb', () => {
+  const { world, model, events, network } = newCity();
+  network.build([{ x: -100, z: 0 }, { x: 100, z: 0 }], 'local');
+  const kinds = new Map(['tree_pit', 'bench', 'bin', 'sign_post', 'hydrant', 'car_sedan', 'car_van']
+    .map(key => [key, { items: [] }]));
+  const scatter = new PropScatter({ world }, { kinds, modelSizes: {} });
+  scatter.scatter();
+  const tree = kinds.get('tree_pit').items.find(p => Math.abs(p.x) < 60);
+  assert.ok(tree);
+  const side = Math.sign(tree.z);
+  const tower = model.place('water', tree.x, side * 28, { free: true, yaw: side > 0 ? Math.PI : 0 });
+  assert.ok(tower);
+  servicePavement(world, events, model);
+  const [drive] = world.services.driveways;
+  assert.ok(Math.abs(tree.x - drive.edgeX) < drive.halfWidth, 'original tree stood in this opening');
+  scatter.scatter();
+  for (const [key, kind] of kinds) for (const item of kind.items) {
+    assert.ok(Math.sign(item.z) !== side || Math.abs(item.x - drive.edgeX) > drive.halfWidth,
+      `${key} blocks the driveway`);
+  }
+  model.remove(tower.id);
+  servicePavement(world, events, model);
+  scatter.scatter();
+  assert.ok(kinds.get('tree_pit').items.some(p => p.x === tree.x && p.z === tree.z));
 });
