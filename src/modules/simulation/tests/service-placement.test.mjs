@@ -1,5 +1,11 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import * as THREE from 'three';
+import { buildSegmentPieces } from '../../roads/RoadMesher.js';
+import { mergeRaw } from '../../roads/GeomBuilder.js';
+import { publicTypes } from '../../roads/RoadTypes.js';
+import { buildChunkGeometry, pavementBaseHeight } from '../../terrain/TerrainChunks.js';
+import { ServiceVisuals } from '../visuals.js';
 import { World } from '../../../core/World.js';
 import { EventBus } from '../../../core/EventBus.js';
 import { RoadNetwork } from '../../roads/RoadNetwork.js';
@@ -15,6 +21,7 @@ function newCity() {
   for (let j = 0; j < hm.N; j++) for (let i = 0; i < hm.N; i++) hm.data[j * hm.N + i] = 4 + j * 0.18 + i * 0.07;
   world.terrain.getHeight = (x, z) => hm.getHeight(x, z);
   world.terrain.api = {
+    pavementBase: (x, z) => pavementBaseHeight(hm, x, z),
     conformPath: (...args) => hm.conformPath(...args),
     conformDisc: (...args) => hm.conformDisc(...args),
     flattenRect(x0, z0, x1, z1, y = hm.averageHeight(x0, z0, x1, z1), blend) {
@@ -29,6 +36,7 @@ function newCity() {
   };
   const network = new RoadNetwork(world, events);
   world.roads.api = {
+    types: publicTypes(), surfaceHeight: network.surfaceHeight.bind(network),
     nearest: network.nearest.bind(network), sampleEdge: network.sampleEdge.bind(network),
     segmentsInRadius: network.segmentsInRadius.bind(network), getNode: id => network.nodes.get(id),
   };
@@ -103,4 +111,55 @@ test('a curved street can intersect the side of a site away from its centre', ()
   const hit = network.nearest(0, -25, 100);
   assert.ok(hit.distance > 21);
   assert.equal(model.canPlace('water', 0, -25, { yaw: Math.PI / 4 }).reason, 'too close to a road');
+});
+
+function servicePavement(world, events, model) {
+  const visuals = new ServiceVisuals({ world, events, scene: new THREE.Scene(), engine: { registerMaterial() {} } }, model);
+  visuals.materials = { concrete: new THREE.MeshBasicMaterial() };
+  visuals.rebuild();
+  return ['asphalt', 'asphalt_dark'].map(key => visuals.meshes.get(key)).filter(Boolean);
+}
+
+function surfaceY(meshes, x, z) {
+  const ray = new THREE.Raycaster(new THREE.Vector3(x, 100, z), new THREE.Vector3(0, -1, 0));
+  return ray.intersectObjects(meshes, false)[0]?.point.y ?? -Infinity;
+}
+
+for (const [roadType, side] of [['local', 1], ['avenue', -1]]) {
+  test(`tower driveway stays visible from the yard to the traffic lane on a graded ${roadType} road`, () => {
+    const { world, model, network, hm, events } = newCity();
+    const pos = (along, across) => ({ x: along * 0.8 - across * 0.6 * side, z: along * 0.6 + across * 0.8 * side });
+    network.build([pos(-100, 0), pos(100, 0)], roadType);
+    const road = [...network.segments.values()][0];
+    const setback = road.width / 2 + 22;
+    const { x, z } = pos(0, setback);
+    const tower = model.place('water', x, z, { yaw: Math.atan2(0.6 * side, -0.8 * side), free: true });
+    assert.ok(tower);
+    const ground = [2, 4].map(step => new THREE.Mesh(buildChunkGeometry(hm, -40, -40, 80, 80 / step, 1)));
+    const street = [...buildSegmentPieces(road, network, world).byMat.values()]
+      .map(raw => new THREE.Mesh(mergeRaw([raw], raw.layout), new THREE.MeshBasicMaterial({ side: THREE.DoubleSide })));
+    const terrainBefore = hm.data.slice();
+    const pavement = servicePavement(world, events, model);
+    const laneEdge = world.roads.api.types[roadType].carriageway / 2;
+    for (const along of [-2.6, 0, 2.6]) {
+      for (let across = setback - 9.1; across >= laneEdge - 0.2; across -= 0.25) {
+        const p = pos(along, across);
+        const y = surfaceY(pavement, p.x, p.z);
+        const other = Math.max(surfaceY(street, p.x, p.z), surfaceY(ground, p.x, p.z));
+        assert.ok(y > other, `driveway buried or missing at (${along}, ${across}): pavement ${y}, ground or street ${other}`);
+      }
+      const lip = pos(along, laneEdge - 0.2);
+      const step = surfaceY(pavement, lip.x, lip.z) - surfaceY(street, lip.x, lip.z);
+      assert.ok(step > 0 && step < 0.15, `driveway lip meets the driving surface: ${step}`);
+    }
+    assert.deepEqual(hm.data, terrainBefore);
+  });
+}
+
+test('a tower away from a street keeps its paved gate entrance', () => {
+  const { world, model, events } = newCity();
+  assert.ok(model.place('water', 0, 0, { free: true }));
+  const pavement = servicePavement(world, events, model);
+  for (const z of [9.1, 12, 14, 16.9]) assert.ok(surfaceY(pavement, 0, z) > world.terrain.getHeight(0, z));
+  assert.equal(surfaceY(pavement, 0, 19), -Infinity);
 });

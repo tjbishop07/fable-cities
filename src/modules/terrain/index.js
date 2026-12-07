@@ -10,7 +10,7 @@ import { Heightmap } from './Heightmap.js';
 import { makeGroundControl } from './GroundControl.js';
 import { loadLayerArrays, makeNoiseTexture, makeWaterNormalTexture } from './textures.js';
 import { createTerrainMaterial } from './TerrainMaterial.js';
-import { TerrainChunks } from './TerrainChunks.js';
+import { TerrainChunks, pavementBaseHeight } from './TerrainChunks.js';
 import { Water } from './Water.js';
 import { Vegetation } from './Vegetation.js';
 import { clamp, smoothstep, lerp } from '../../shared/math.js';
@@ -189,6 +189,7 @@ export async function init(ctx) {
 
   terrain.api = {
     heightmap: hm,
+    pavementBase: (x, z) => pavementBaseHeight(hm, x, z),
     /** Slope 0 (flat) … 1 (vertical) */
     slope: (x, z) => hm.getSlope(x, z),
     /** Biome label at a point: water | wetland | beach | rock | forest | meadow | grass */

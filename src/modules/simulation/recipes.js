@@ -73,7 +73,7 @@ export function makeBuilder(skirt = 0, site = null) {
     list: [], vehicles: [], smoke: [], access: [], skirt, site,
     add(key, geo) { this.list.push({ key, geo }); return geo; },
     /** Vehicle access: a driveway is built from (x, z) in direction (dx, dz) to the nearest road. */
-    drive(x, z, w = 7, dx = 0, dz = 1) { this.access.push({ x, z, w, dx, dz }); },
+    drive(x, z, w = 7, dx = 0, dz = 1, apronLength = 0) { this.access.push({ x, z, w, dx, dz, apronLength }); },
     vehicle(model, x, z, yaw = 0, opts = {}) { this.vehicles.push({ model, x, z, yaw, ...opts }); },
     smokeSource(kind, x, y, z, opts = {}) { this.smoke.push({ kind, x, y, z, ...opts }); },
     /** Additive light pool on the ground. r = radius, sx = elongation along the aim direction (ry). */
@@ -691,8 +691,7 @@ export const RECIPES = {
     fence(P, w + 6, d + 6, 0, 0, 2.0, 6, { x: 0, w: 7 });
     lampPost(P, -w / 2 - 1.5, d / 2 + 1.5, 6, 0.8, 7);
     floodlight(P, w / 2 + 1.5, -d / 2 - 1.5, Math.PI * 0.75, 8);
-    apron(P, 0, d / 2 + 4, 6, 8);
-    P.drive(0, d / 2 + 8, 6);
+    P.drive(0, d / 2 + 8, 6, 0, 1, 8); // include the yard apron in the continuous paved surface
   },
 
   sewage(P, def, rng) {

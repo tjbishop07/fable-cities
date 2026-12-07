@@ -17,6 +17,7 @@ import { smoothstep } from '../../shared/math.js';
 import { SERVICE_TYPES } from './services.js';
 import { serviceSite } from '../../shared/serviceSite.js';
 import { RECIPES, makeBuilder } from './recipes.js';
+import { buildDriveway } from './driveway.js';
 import { buildVehicle } from './vehicles.js';
 import { makeWindowSet, makeSign, makeRollerDoor, makeGarbage, makeHedge, makeLightPool, makeFlag, makeChevron, PANES, WINDOW_ROWS } from './textures.js';
 import { InfoViewOverlay } from './infoview.js';
@@ -243,7 +244,7 @@ export class ServiceVisuals {
         lm.premultiply(_m);
         for (const { key, geo } of parts) push(key, geo.applyMatrix4(lm));
       }
-      for (const acc of P.access) buildDriveway(push, world, b, acc, _m);
+      for (const acc of P.access) buildDriveway(push, world, acc, _m);
       for (const sm of P.smoke) {
         const p = new THREE.Vector3(sm.x, sm.y, sm.z).applyMatrix4(_m);
         smoke.push({ ...sm, x: p.x, y: p.y, z: p.z });
@@ -360,77 +361,4 @@ function bakeGrime(geo, tint) {
     col[i * 3] = tint[0] * g; col[i * 3 + 1] = tint[1] * g; col[i * 3 + 2] = tint[2] * g;
   }
   geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
-}
-
-/** Quad strip between edge A (a0→a1) and edge B (b0→b1), UVs in metres, y from the points. */
-function strip(a0, a1, b0, b1, uvScale = 4, lift = 0) {
-  const g = new THREE.BufferGeometry();
-  const pos = new Float32Array([a0.x, a0.y + lift, a0.z, a1.x, a1.y + lift, a1.z, b0.x, b0.y + lift, b0.z, b1.x, b1.y + lift, b1.z]);
-  const w = a0.distanceTo(a1), len = a0.distanceTo(b0);
-  const uv = new Float32Array([0, 0, w / uvScale, 0, 0, len / uvScale, w / uvScale, len / uvScale]);
-  g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-  g.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
-  g.setIndex([0, 2, 1, 1, 2, 3]);
-  g.computeVertexNormals();
-  // keep the strip facing up whatever the winding came out as
-  if (g.attributes.normal.getY(0) < 0) { g.setIndex([0, 1, 2, 1, 3, 2]); g.computeVertexNormals(); }
-  return g;
-}
-
-/**
- * Driveway from a lot access point to the nearest road: asphalt to the sidewalk edge
- * (roads.api.sampleEdge), a sloped drop-kerb across the sidewalk to carriageway level, precast
- * kerb strips on both sides, white edge lines and tyre-wear streaks.
- */
-function buildDriveway(push, world, b, acc, m) {
-  const roads = world.roads && world.roads.api;
-  if (!roads || typeof roads.nearest !== 'function' || typeof roads.sampleEdge !== 'function') return;
-  const p = new THREE.Vector3(acc.x, 0, acc.z).applyMatrix4(m);
-  const dir = new THREE.Vector3(acc.dx ?? 0, 0, acc.dz ?? 1).transformDirection(m).setY(0).normalize();
-  const probe = p.clone().addScaledVector(dir, 10);
-  const hit = roads.nearest(probe.x, probe.z, 45) || roads.nearest(p.x, p.z, 45);
-  if (!hit || !hit.segment) return;
-  const tan = new THREE.Vector3(hit.tangent.x, 0, hit.tangent.z).normalize();
-  const nrm = new THREE.Vector3(-tan.z, 0, tan.x); // road normal (+side)
-  const side = Math.sign(nrm.dot(new THREE.Vector3(p.x - hit.point.x, 0, p.z - hit.point.z))) || 1;
-  const edge = roads.sampleEdge(hit.segment.id, hit.t, side);
-  if (!edge) return;
-  const E = new THREE.Vector3(edge.x, edge.y, edge.z);
-  const toRoad = new THREE.Vector3(E.x - p.x, 0, E.z - p.z);
-  const len = toRoad.length();
-  if (len < 0.8 || len > 45 || toRoad.dot(dir) <= 0) return;
-  const w = acc.w || 7;
-  const lat = new THREE.Vector3(-dir.z, 0, dir.x);
-  if (tan.dot(lat) < 0) tan.negate();
-  const A = p.clone().setY(b.y + 0.135);
-  const a0 = A.clone().addScaledVector(lat, -w / 2), a1 = A.clone().addScaledVector(lat, w / 2);
-  const b0 = E.clone().addScaledVector(tan, -w / 2), b1 = E.clone().addScaledVector(tan, w / 2);
-  b0.y = b1.y = E.y + 0.015;
-  push('asphalt', strip(a0, a1, b0, b1, 5));
-  // the driveway corridor is paved: clear grass tufts and shrubs off it (terrain already clears
-  // the service footprint itself on services:changed, but not the access strip)
-  const tapi = world.terrain && world.terrain.api;
-  if (tapi && typeof tapi.clearVegetationRect === 'function') {
-    const xs = [a0.x, a1.x, b0.x, b1.x], zs = [a0.z, a1.z, b0.z, b1.z];
-    try { tapi.clearVegetationRect(Math.min(...xs) - 1.5, Math.min(...zs) - 1.5, Math.max(...xs) + 1.5, Math.max(...zs) + 1.5); } catch (_) { /* optional */ }
-  }
-  // drop kerb across the sidewalk (sidewalk outer edge → carriageway edge, ~0.2 m lower)
-  const type = roads.types && roads.types[hit.segment.type];
-  const sw = type && Number.isFinite(type.cwHalf) ? Math.max(0.8, hit.segment.width / 2 - type.cwHalf) : 2.2;
-  const inward = nrm.clone().multiplyScalar(-side);
-  const c0 = b0.clone().addScaledVector(inward, sw - 0.15), c1 = b1.clone().addScaledVector(inward, sw - 0.15);
-  c0.y = c1.y = E.y - 0.19;
-  push('asphalt_dark', strip(b0, b1, c0, c1, 5, 0.012));
-  // flared kerb strips + white edge lines along the drive
-  for (const s of [-1, 1]) {
-    const ea = s < 0 ? a0 : a1, eb = s < 0 ? b0 : b1;
-    const out = lat.clone().multiplyScalar(s);
-    push('kerb', strip(ea.clone().addScaledVector(out, 0.0), ea.clone().addScaledVector(out, 0.32), eb.clone().addScaledVector(tan, s * 0.0), eb.clone().addScaledVector(tan, s * 0.32), 2, 0.055));
-    push('paint_white', strip(ea.clone().addScaledVector(out, -0.58), ea.clone().addScaledVector(out, -0.28), eb.clone().addScaledVector(tan, -s * 0.58), eb.clone().addScaledVector(tan, -s * 0.28), 1, 0.045));
-  }
-  // tyre wear: two darker streaks
-  for (const s of [-1, 1]) {
-    const o = s * Math.min(1.7, w * 0.22);
-    push('streak', strip(A.clone().addScaledVector(lat, o - 0.45), A.clone().addScaledVector(lat, o + 0.45), E.clone().addScaledVector(tan, o - 0.5).setY(E.y + 0.015), E.clone().addScaledVector(tan, o + 0.5).setY(E.y + 0.015), 3, 0.01));
-  }
 }
