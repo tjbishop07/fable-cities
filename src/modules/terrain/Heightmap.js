@@ -423,6 +423,30 @@ export class Heightmap {
     return { i0, i1, j0, j1 };
   }
 
+  /** Grade an oriented lot. Blend back to the original terrain inside its outer two metres. */
+  flattenSite({ x, z, w, d, yaw }, y) {
+    const { half, spacing, N } = this;
+    const c = Math.cos(yaw), s = Math.sin(yaw);
+    const ex = (Math.abs(c) * w + Math.abs(s) * d) / 2;
+    const ez = (Math.abs(s) * w + Math.abs(c) * d) / 2;
+    const i0 = clamp(Math.floor((x - ex + half) / spacing), 0, N - 1), i1 = clamp(Math.ceil((x + ex + half) / spacing), 0, N - 1);
+    const j0 = clamp(Math.floor((z - ez + half) / spacing), 0, N - 1), j1 = clamp(Math.ceil((z + ez + half) / spacing), 0, N - 1);
+    for (let j = j0; j <= j1; j++) {
+      const dz = j * spacing - half - z;
+      for (let i = i0; i <= i1; i++) {
+        const dx = i * spacing - half - x;
+        const inset = Math.min(w / 2 - Math.abs(dx * c - dz * s), d / 2 - Math.abs(dx * s + dz * c));
+        if (inset <= 0) continue;
+        const k = j * N + i;
+        this.data[k] = lerp(this.data[k], y, smoothstep(0, 2, inset));
+      }
+    }
+    this.minH = Math.min(this.minH, y);
+    this.maxH = Math.max(this.maxH, y);
+    this.version++;
+    return { i0, i1, j0, j1 };
+  }
+
   /**
    * Conform the terrain to a corridor: `points` = dense centreline samples {x,y,z} carrying the final
    * bed height in `y`, `width` = full corridor width, `falloff` = metres of smooth blend outside it.

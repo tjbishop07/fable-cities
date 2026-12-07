@@ -15,6 +15,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { makeRng, hashString } from '../../shared/random.js';
 import { smoothstep } from '../../shared/math.js';
 import { SERVICE_TYPES } from './services.js';
+import { serviceSite } from '../../shared/serviceSite.js';
 import { RECIPES, makeBuilder } from './recipes.js';
 import { buildVehicle } from './vehicles.js';
 import { makeWindowSet, makeSign, makeRollerDoor, makeGarbage, makeHedge, makeLightPool, makeFlag, makeChevron, PANES, WINDOW_ROWS } from './textures.js';
@@ -225,7 +226,7 @@ export class ServiceVisuals {
       }
       b.y = y;
       const rng = makeRng(hashString(b.id));
-      const P = makeBuilder(y - lo);
+      const P = makeBuilder(y - lo, serviceSite(def, b.x, b.z, yaw));
       recipe(P, def, rng);
       // per-building albedo jitter (warm/cool, ±6 %) baked into the wall vertex colours with base grime
       const tint = [0.94 + rng() * 0.12, 0.94 + rng() * 0.12, 0.94 + rng() * 0.12];

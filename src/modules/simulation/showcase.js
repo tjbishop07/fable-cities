@@ -24,9 +24,9 @@ const SERVICE_BLOCKS = {
   water: { x: 120, z: -200, yaw: 180 * DEG2RAD, cam: { yaw: 196, pitch: 26, dist: 92 } },
 };
 const OUTSKIRTS = {
-  power: { x: 302, z: -40, yaw: -90 * DEG2RAD },
-  sewage: { x: -300, z: -60, yaw: 90 * DEG2RAD },
-  garbage: { x: -304, z: 140, yaw: 90 * DEG2RAD },
+  power: { x: 308, z: -40, yaw: -90 * DEG2RAD },
+  sewage: { x: -306, z: -60, yaw: 90 * DEG2RAD },
+  garbage: { x: -312, z: 140, yaw: 90 * DEG2RAD },
 };
 
 /** Treasury the showcase hands over after six weeks: a real budget, not an infinite one. */
@@ -151,9 +151,9 @@ export async function showcase(ctx) {
   P.simulation_clinic = site('health', { dx: 6 });
   P.simulation_school = site('education', { dx: -6 });
   P.simulation_police = site('police', { dx: 6 });
-  P.simulation_power = { target: { x: 300, z: -36 }, distance: 175, yaw: -122 * DEG2RAD, pitch: 27 * DEG2RAD };
-  P.simulation_sewage = { target: { x: -300, z: -60 }, distance: 118, yaw: 112 * DEG2RAD, pitch: 30 * DEG2RAD };
-  P.simulation_landfill = { target: { x: -304, z: 140 }, distance: 136, yaw: 100 * DEG2RAD, pitch: 32 * DEG2RAD };
+  P.simulation_power = { target: { x: 306, z: -36 }, distance: 175, yaw: -122 * DEG2RAD, pitch: 27 * DEG2RAD };
+  P.simulation_sewage = { target: { x: -306, z: -60 }, distance: 118, yaw: 112 * DEG2RAD, pitch: 30 * DEG2RAD };
+  P.simulation_landfill = { target: { x: -312, z: 140 }, distance: 136, yaw: 100 * DEG2RAD, pitch: 32 * DEG2RAD };
   P.simulation_fire_apron = { target: { x: 40, z: 210 }, distance: 46, yaw: 34 * DEG2RAD, pitch: 18 * DEG2RAD };
 
   // The info view belongs to its own preset: switch it on for `simulation_infoview`, off for every

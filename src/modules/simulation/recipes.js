@@ -68,9 +68,9 @@ function slope(x0, z0, x1, z1, ya, x2, z2, x3, z3, yb, uvScale = 3) {
 // ---------------------------------------------------------------------------------------------
 // builder
 // ---------------------------------------------------------------------------------------------
-export function makeBuilder(skirt = 0) {
+export function makeBuilder(skirt = 0, site = null) {
   return {
-    list: [], vehicles: [], smoke: [], access: [], skirt,
+    list: [], vehicles: [], smoke: [], access: [], skirt, site,
     add(key, geo) { this.list.push({ key, geo }); return geo; },
     /** Vehicle access: a driveway is built from (x, z) in direction (dx, dz) to the nearest road. */
     drive(x, z, w = 7, dx = 0, dz = 1) { this.access.push({ x, z, w, dx, dz }); },
@@ -102,10 +102,14 @@ export function lot(P, w, d, extra = 10, opts = {}) {
   // terrace: a short retaining wall (≤ 1.5 m) and, for larger drops, a grass embankment
   const drop = Math.max(0, P.skirt || 0);
   if (drop > 0.25) {
-    const wall = Math.min(drop, 1.5) + 0.2;
+    const spread = (drop - 1.5) * 1.4 + 1.5;
+    const room = P.site ? Math.min(P.site.w - W, P.site.d - D) / 2 - kw : Infinity;
+    // Use a retaining wall wherever the grass slope would spill outside the reserved site.
+    const bank = drop > 1.5 && spread <= room;
+    const wall = (bank ? 1.5 : drop) + 0.2;
     P.add('concrete', place(box(W + kw * 2, wall, D + kw * 2, 4), 0, -0.16 - wall / 2 + 0.02, 0));
-    if (drop > 1.5) {
-      const top = -0.16 - wall + 0.02, bot = -drop - 0.4, spread = (drop - 1.5) * 1.4 + 1.5;
+    if (bank) {
+      const top = -0.16 - wall + 0.02, bot = -drop - 0.4;
       const hx = W / 2 + kw, hz = D / 2 + kw, ox = hx + spread, oz = hz + spread;
       P.add('lawn', slope(-hx, hz, hx, hz, top, -ox, oz, ox, oz, bot));
       P.add('lawn', slope(hx, -hz, -hx, -hz, top, ox, -oz, -ox, -oz, bot));
