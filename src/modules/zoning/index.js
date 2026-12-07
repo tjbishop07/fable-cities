@@ -143,6 +143,7 @@ export async function init(ctx) {
     // --- extras (tools / UI helpers, safe to ignore) ---
     cellAt(x, z) { return publicCell(grid.cellAt(x, z)); },
     cellsInRect(x0, z0, x1, z1) { return grid.cellsInRect(x0, z0, x1, z1).map((c) => ({ cx: c.cx, cz: c.cz })); },
+    previewPaintRect(x0, z0, x1, z1) { return grid.previewPaintRect(x0, z0, x1, z1); },
     zoneAt(x, z) { const c = grid.cellAt(x, z); return c && c.type ? ZONE_BY_INDEX[c.type].id : null; },
     lotById(id) { grid.ensure(); return grid.lotById(id); },
     lotAt(x, z) { const c = grid.cellAt(x, z); return c && c.lot >= 0 ? grid.lots[c.lot] : null; },

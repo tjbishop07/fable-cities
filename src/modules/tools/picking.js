@@ -16,7 +16,7 @@ export function createPicker(ctx) {
 
   const inBox = (b, x, y, z) => {
     const yaw = b.yaw || 0;
-    const c = Math.cos(-yaw), s = Math.sin(-yaw);
+    const c = Math.cos(yaw), s = Math.sin(yaw);
     const dx = x - b.x, dz = z - b.z;
     const lx = dx * c - dz * s, lz = dx * s + dz * c;
     const hw = (b.w || 16) / 2 + 0.4, hd = (b.d || 16) / 2 + 0.4;
@@ -85,7 +85,7 @@ export function createPicker(ctx) {
 /** Slab test against an axis-aligned box in the record's local (yaw-rotated) frame. */
 function rayBoxT(ray, b, world) {
   const yaw = b.yaw || 0;
-  const c = Math.cos(-yaw), s = Math.sin(-yaw);
+  const c = Math.cos(yaw), s = Math.sin(yaw);
   const ox = ray.origin.x - b.x, oz = ray.origin.z - b.z;
   const lox = ox * c - oz * s, loz = ox * s + oz * c;
   const ldx = ray.direction.x * c - ray.direction.z * s;
@@ -110,11 +110,13 @@ function rayBoxT(ray, b, world) {
 export function footprintOf(hit, world) {
   if (!hit || !hit.entity) return null;
   const e = hit.entity;
+  // Tool outlines rotate in the XZ plane. World yaw rotates about Three.js +Y.
+  const yaw = -(e.yaw || 0);
   if (hit.kind === 'building' || hit.kind === 'service') {
-    return { x: e.x, z: e.z, w: e.w || 16, d: e.d || 16, yaw: e.yaw || 0, height: e.height || 10, y: e.y != null ? e.y : world.terrain.getHeight(e.x, e.z) };
+    return { x: e.x, z: e.z, w: e.w || 16, d: e.d || 16, yaw, height: e.height || 10, y: e.y != null ? e.y : world.terrain.getHeight(e.x, e.z) };
   }
   if (hit.kind === 'lot') {
-    return { x: e.x, z: e.z, w: e.w || 16, d: e.d || 16, yaw: e.yaw || 0, height: 0, y: world.terrain.getHeight(e.x, e.z) };
+    return { x: e.x, z: e.z, w: e.w || 16, d: e.d || 16, yaw, height: 0, y: world.terrain.getHeight(e.x, e.z) };
   }
   return null;
 }

@@ -135,7 +135,14 @@ export function createSelectTool(env) {
     // hover
     if (hover && hover.kind !== 'terrain' && (!sel || sel.id !== hover.id)) {
       if (hover.kind === 'road') drawRoad(env, hover.entity, PAL.white, { width: 2.0 });
-      else {
+      else if (hover.kind === 'lot' && hover.entity.corners) {
+        const q = hover.entity.corners;
+        const points = [];
+        for (let i = 0; i < q.length; i += 2) {
+          points.push({ x: q[i], y: env.groundY(q[i], q[i + 1]), z: q[i + 1] });
+        }
+        env.vec.polyline(points, { color: PAL.white, width: 2.0, alpha: 0.8, glow: 0.6, closed: true });
+      } else {
         const box = footprintOf(hover, world);
         if (box) drawFootprint(env, box, PAL.white, { width: 2.0, alpha: 0.8, glow: 0.6, inset: 0.2 });
       }

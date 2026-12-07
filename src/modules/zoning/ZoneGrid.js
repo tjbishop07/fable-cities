@@ -435,6 +435,25 @@ export class ZoneGrid {
     return out;
   }
 
+  /** Visible footprint of paintRect, including every oriented tile that shares a painted world cell. */
+  previewPaintRect(x0, z0, x1, z1) {
+    const keys = new Set(this.cellsInRect(x0, z0, x1, z1).map(c => c.key));
+    const tiles = [];
+    for (const key of keys) {
+      for (const c of this.buckets.get(key)) {
+        // Walk the quad in corner order: front, right, back, left.
+        const neighbours = [c.nb[2], c.nb[1], c.nb[3], c.nb[0]];
+        let border = 0;
+        for (let edge = 0; edge < 4; edge++) {
+          const other = neighbours[edge];
+          if (other?.frame !== c.frame || !keys.has(other.key)) border |= 1 << edge;
+        }
+        tiles.push({ cx: c.cx, cz: c.cz, corners: c.corners.slice(), border });
+      }
+    }
+    return tiles;
+  }
+
   // ------------------------------------------------------------------ painting
   /** Paint world cells. Returns the oriented cells whose type changed. */
   paintCells(list, type) {
