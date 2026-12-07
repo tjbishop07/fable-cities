@@ -79,6 +79,13 @@ vec3 viewPos(vec2 uv, float d) {
   vec4 p = uProjInv * ndc;
   return p.xyz / p.w;
 }
+// The depth texture is point sampled. Correct the offset from the chosen texel centre
+// to the projected ray position using the receiver's depth slope. Window-space depth
+// is affine across a plane, including a road viewed at a grazing angle.
+float occluderZ(vec2 uv, vec2 depthSlope) {
+  vec2 offset = fract(uv * uResolution) - 0.5;
+  return viewZ(clamp(rawDepth(uv) + dot(depthSlope, offset), 0.0, 1.0));
+}
 /** view → (uv, ndc depth 0..1) */
 vec3 project(vec3 v) {
   vec4 c = uProj * vec4(v, 1.0);
@@ -109,12 +116,15 @@ void main() {
   vec3 V = P / max(dist, 1e-4);                                       // camera → surface
 
   // ---- normal from depth (pick the smaller of the two one-sided differences on each axis) ----
-  vec3 dxP = viewPos(vUv + vec2(texel.x, 0.0), rawDepth(vUv + vec2(texel.x, 0.0))) - P;
-  vec3 dxM = P - viewPos(vUv - vec2(texel.x, 0.0), rawDepth(vUv - vec2(texel.x, 0.0)));
-  vec3 dyP = viewPos(vUv + vec2(0.0, texel.y), rawDepth(vUv + vec2(0.0, texel.y))) - P;
-  vec3 dyM = P - viewPos(vUv - vec2(0.0, texel.y), rawDepth(vUv - vec2(0.0, texel.y)));
-  vec3 ddx = abs(dxP.z) < abs(dxM.z) ? dxP : dxM;
-  vec3 ddy = abs(dyP.z) < abs(dyM.z) ? dyP : dyM;
+  vec2 right = vec2(texel.x, 0.0), upPixel = vec2(0.0, texel.y);
+  float dRight = rawDepth(vUv + right), dLeft = rawDepth(vUv - right);
+  float dUp = rawDepth(vUv + upPixel), dDown = rawDepth(vUv - upPixel);
+  // Use the nearer depth difference on each axis to avoid borrowing the slope across a silhouette.
+  bool useRight = abs(dRight - d0) < abs(d0 - dLeft);
+  bool useUp = abs(dUp - d0) < abs(d0 - dDown);
+  vec3 ddx = useRight ? viewPos(vUv + right, dRight) - P : P - viewPos(vUv - right, dLeft);
+  vec3 ddy = useUp ? viewPos(vUv + upPixel, dUp) - P : P - viewPos(vUv - upPixel, dDown);
+  vec2 depthSlope = vec2(useRight ? dRight - d0 : d0 - dLeft, useUp ? dUp - d0 : d0 - dDown);
   vec3 N = normalize(cross(ddx, ddy));
   if (dot(N, V) > 0.0) N = -N;
 
@@ -137,8 +147,8 @@ void main() {
       vec3 dir = normalize(t * cos(a) + b * sin(a) + N * 0.55);
       vec3 sp = P + dir * rad;
       vec3 pr = project(sp);
-      if (pr.x < 0.0 || pr.x > 1.0 || pr.y < 0.0 || pr.y > 1.0) continue;
-      float sz = viewZ(rawDepth(pr.xy));
+      if (pr.x < 0.0 || pr.x >= 1.0 || pr.y < 0.0 || pr.y >= 1.0) continue;
+      float sz = occluderZ(pr.xy, depthSlope);
       float dz = sz - sp.z;                       // > 0 → the scene is in front of the sample
       float range = smoothstep(0.0, 1.0, r / max(abs(sz - P.z), 1e-3));
       occ += step(0.02, dz) * range;
@@ -157,8 +167,8 @@ void main() {
     for (int i = 1; i <= 12; i++) {
       vec3 sp = O + uSunView * (stepLen * (float(i) - 0.5 + dither * 0.9));
       vec3 pr = project(sp);
-      if (pr.x < 0.0 || pr.x > 1.0 || pr.y < 0.0 || pr.y > 1.0) break;
-      float sz = viewZ(rawDepth(pr.xy));
+      if (pr.x < 0.0 || pr.x >= 1.0 || pr.y < 0.0 || pr.y >= 1.0) break;
+      float sz = occluderZ(pr.xy, depthSlope);
       float dz = sz - sp.z;
       float bias = 0.03 + abs(sp.z) * 0.004;
       if (dz > bias && dz < bias + 1.6) { hit = 1.0 - (float(i) - 1.0) / 12.0 * 0.35; break; }

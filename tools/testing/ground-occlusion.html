@@ -1,0 +1,78 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Ground occlusion regression</title>
+<pre id="result">Checking pavement and curb shadows…</pre>
+<!-- Run npm run dev, then open /tools/testing/ground-occlusion.html. -->
+<script type="module">
+import * as THREE from 'three';
+import { GroundFXPass } from '../../src/modules/effects/GroundFXPass.js';
+
+function check() {
+  const width = 960, height = 540;
+  const renderer = new THREE.WebGLRenderer({ antialias: false });
+  const camera = new THREE.PerspectiveCamera(42, width / height, 0.2, 15000);
+  const scene = new THREE.Scene();
+  const grey = new THREE.Color(0.5, 0.5, 0.5);
+  scene.background = grey;
+  const material = new THREE.MeshBasicMaterial({ color: grey });
+  const road = new THREE.Mesh(new THREE.PlaneGeometry(6000, 6000), material);
+  road.rotation.x = -Math.PI / 2;
+  const curb = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.17, 30), material);
+  curb.position.y = 0.085;
+  scene.add(road, curb);
+
+  const depth = new THREE.DepthTexture(width, height, THREE.UnsignedInt248Type);
+  depth.format = THREE.DepthStencilFormat;
+  const input = new THREE.WebGLRenderTarget(width, height, { depthTexture: depth, stencilBuffer: true });
+  const output = new THREE.WebGLRenderTarget(width, height, { depthBuffer: false });
+  const pass = new GroundFXPass(camera);
+  pass.setSize(width, height);
+  pass.setSun(new THREE.Vector3(-0.55, -0.48, 0.68).normalize());
+  pass.uniforms.uAerial.value.set(0, 0, 0, 0);
+  pass.uniforms.uOcclusion.value.set(0.95, 0);
+  pass.uniforms.uContact.value.set(0.7, 1.55);
+  pass.uniforms.uAO.value.set(0.78, 0.55);
+  const region = { x: 12, y: 12, w: width - 24, h: Math.floor(height * 0.8) - 12 };
+  const pixels = new Uint8Array(region.w * region.h * 4);
+  try {
+    for (const distance of [26, 34, 45, 60, 80, 110, 145, 180]) {
+      camera.position.set(0, Math.sin(0.30) * distance, Math.cos(0.30) * distance);
+      camera.near = Math.max(0.2, distance * 0.004);
+      camera.lookAt(0, 0, 0);
+      camera.updateProjectionMatrix();
+      camera.updateMatrixWorld();
+      // At long range this narrow curb can fall between pixels. Check its shadow up close.
+      for (const raised of (distance <= 60 ? [false, true] : [false])) {
+        curb.visible = raised;
+        renderer.setRenderTarget(input);
+        renderer.render(scene, camera);
+        renderer.setRenderTarget(output);
+        pass.renderCopy(renderer, input.texture, depth);
+        renderer.readRenderTargetPixels(output, region.x, region.y, region.w, region.h, pixels);
+        // Both surfaces are the same unlit grey. Only occlusion can produce a dark pixel.
+        let dark = 0;
+        for (let i = 0; i < pixels.length; i += 4) if (pixels[i] < 124) dark++;
+        if (raised ? dark === 0 : dark > 0) {
+          throw new Error(`At ${distance} m, ${raised ? 'raised curb' : 'flat pavement'} produced ${dark} dark pixels`);
+        }
+      }
+    }
+  } finally {
+    pass.dispose();
+    input.dispose();
+    output.dispose();
+    road.geometry.dispose();
+    curb.geometry.dispose();
+    material.dispose();
+    renderer.dispose();
+  }
+}
+
+try {
+  check();
+  document.querySelector('#result').textContent = 'Passed at eight zoom distances. Flat pavement stayed clear and the raised curb cast a shadow up close.';
+} catch (err) {
+  document.querySelector('#result').textContent = 'Failed: ' + err.message;
+  throw err;
+}
+</script>
