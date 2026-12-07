@@ -152,6 +152,14 @@ export class PropRenderer {
       this.hist.fill(0);
       for (let i = 0; i < items.length; i++) {
         const it = items[i];
+        // Occupancy can change without rebuilding the scenery or its instance buffers.
+        if (it.parking) {
+          const { building, minimum } = it.parking;
+          if (building.state !== 'built' || (building.occupants || 0) + (building.jobs || 0) < minimum) {
+            it._v = 0;
+            continue;
+          }
+        }
         const dx = it.x - _cam.x, dy = it.y - _cam.y, dz = it.z - _cam.z;
         const d2 = dx * dx + dy * dy + dz * dz;
         if (d2 > max2) { it._v = 0; continue; }

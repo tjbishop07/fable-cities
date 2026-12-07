@@ -239,6 +239,7 @@ export class Economy {
             st.occ = st.hh > 0 ? Math.max(0, st.occ - avg) : 0;
           }
         }
+        b.occupants = st.occ; // Actual residents, distinct from the building recipe’s capacity.
         pop += st.occ;
         households += st.hh;
         if (seenTag - st.since >= SETTLE_HOURS) { settledCap += cap; settledPop += st.occ; }

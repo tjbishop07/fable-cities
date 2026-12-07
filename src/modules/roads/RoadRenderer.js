@@ -1,7 +1,7 @@
 /**
  * Turns the network into meshes. Geometry is cached per segment / per junction as raw typed arrays
  * and batched per 256 m tile and material, so a change only re-tessellates the touched segments and
- * re-merges the tiles they live in. Median trees, guard-rail posts and street lamps are InstancedMeshes.
+ * re-merges the tiles they live in. Guard-rail posts and street lamps are InstancedMeshes.
  */
 import * as THREE from 'three';
 import { mergeRaw } from './GeomBuilder.js';
@@ -27,9 +27,8 @@ export class RoadRenderer {
     this.group = new THREE.Group();
     this.group.name = 'roads';
     ctx.scene.add(this.group);
-    this.pieces = new Map(); // key → { tile, byMat, trees, posts, lamps }
+    this.pieces = new Map(); // key → { tile, byMat, posts, lamps }
     this.tiles = new Map(); // tileKey → { members:Set<key>, meshes:Map<mat,Mesh>, group }
-    this.trees = null;
     this.posts = null;
     this.lamps = null;
     this.masts = null;
@@ -83,7 +82,7 @@ export class RoadRenderer {
     return Math.floor(cx / TILE) + ',' + Math.floor(cz / TILE);
   }
 
-  _hasInstances(p) { return p.trees.length > 0 || p.posts.length > 0 || (p.lamps && p.lamps.length > 0); }
+  _hasInstances(p) { return p.posts.length > 0 || (p.lamps && p.lamps.length > 0); }
 
   _drop(key, affected) {
     const p = this.pieces.get(key);
@@ -107,7 +106,7 @@ export class RoadRenderer {
       this.tiles.set(tk, tile);
     }
     tile.members.add(key);
-    const rec = { tile: tk, byMat: piece.byMat, trees: piece.trees, posts: piece.posts, lamps: piece.lamps || [] };
+    const rec = { tile: tk, byMat: piece.byMat, posts: piece.posts, lamps: piece.lamps || [] };
     this.pieces.set(key, rec);
     affected.add(tk);
     if (this._hasInstances(rec)) this._instancesDirty = true;
@@ -157,19 +156,12 @@ export class RoadRenderer {
 
   _rebuildInstances() {
     this._instancesDirty = false;
-    const trees = [], posts = [], lamps = [], masts = [];
+    const posts = [], lamps = [], masts = [];
     for (const p of this.pieces.values()) {
-      trees.push(...p.trees); posts.push(...p.posts);
+      posts.push(...p.posts);
       if (this.streetLights) for (const l of p.lamps) (l.kind === 'mast' ? masts : lamps).push(l);
     }
     const M = this.materials;
-    this.trees = this._syncInstanced(this.trees, M.treeGeometry, [M.bark, M.leaves], trees, 'roads/trees', (t, i, mesh) => {
-      _q.setFromAxisAngle(UP, t.yaw);
-      _s.set(t.scale, t.scale * (0.92 + ((i * 7) % 5) * 0.03), t.scale);
-      _m.compose(_v.set(t.x, t.y, t.z), _q, _s);
-      mesh.setMatrixAt(i, _m);
-      mesh.setColorAt(i, _c.setRGB(t.tint * 0.96, t.tint, t.tint * 0.86));
-    });
     this.posts = this._syncInstanced(this.posts, M.postGeometry, M.get('post'), posts, 'roads/posts', (p, i, mesh) => {
       _q.setFromAxisAngle(UP, p.yaw);
       // `h` shrinks the post through a guard-rail end terminal so it follows the beam into the verge
@@ -189,7 +181,6 @@ export class RoadRenderer {
     };
     this.lamps = this._syncInstanced(this.lamps, M.lampGeometry.street, [M.lampMetal, M.lampGlow], lamps, 'roads/lamps', placeLamp);
     this.masts = this._syncInstanced(this.masts, M.lampGeometry.mast, [M.lampMetal, M.mastGlow], masts, 'roads/masts', placeLamp);
-    this.stats.trees = trees.length;
     this.stats.posts = posts.length;
     this.stats.lamps = lamps.length + masts.length;
   }
@@ -220,7 +211,7 @@ export class RoadRenderer {
 
   dispose() {
     for (const tile of this.tiles.values()) for (const mesh of tile.meshes.values()) mesh.geometry.dispose();
-    for (const m of [this.trees, this.posts, this.lamps, this.masts]) if (m) m.dispose();
+    for (const m of [this.posts, this.lamps, this.masts]) if (m) m.dispose();
     this.ctx.scene.remove(this.group);
     this.tiles.clear();
     this.pieces.clear();

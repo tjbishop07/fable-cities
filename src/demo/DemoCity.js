@@ -602,9 +602,8 @@ export async function buildDemoCity(ctx, setLoading) {
   // ------------------------------------------------------------------ 7. traffic + props
   try {
     world.props.api?.refresh?.();
-    // "A 16,000-citizen city ran under ten vehicles at noon": run the roads full.
+    // The settled district supplies its own trip origins.
     world.traffic.api?.setDensity?.(2);
-    world.traffic.api?.spawnBurst?.(420);
   } catch (err) {
     console.error('[demo] traffic failed', err);
   }

@@ -13,12 +13,12 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { clusterDecimate, triangleCount } from '../../shared/decimate.js';
 import {
-  makeLeafCardTexture, makeBarkTexture, makeSoilTexture, makeSignAtlas, makeNameAtlas,
-  makeChainLinkTexture, makeHaloTexture, makeAdPosterTexture, makeGrateTexture, makeApronTexture, SIGN_TILES,
+  makeLeafCardTexture, makeBarkTexture, makeSignAtlas, makeNameAtlas,
+  makeChainLinkTexture, makeHaloTexture, makeAdPosterTexture, makeApronTexture, SIGN_TILES,
   makeGrassCardTexture, makeContactTexture, makeLightPoolTexture, makeGroundDecalTexture,
 } from './PropTextures.js';
 import {
-  makeTree, makeTreePit, makeTrafficSignal, makeSignPost, makeSignPanel, makeNameBlade,
+  makeTree, makeTrafficSignal, makeSignPost, makeSignPanel, makeNameBlade,
   makeBusShelter, makeHedge, makePicketFence, makeChainFence, makeBollard, makeHaloQuad,
   makeCycleStand, makeNewsBox, makeApron, makeShrub,
 } from './PropGeometry.js';
@@ -124,7 +124,7 @@ function bakeGLTF(gltf, spec, budget = {}) {
 const NO_CAST = new Set([
   'car_glass', 'car_trim', 'car_tail', 'car_lamp', 'car_tyre', 'car_dark',
   'shelter_glass', 'shelter_ad', 'wood_slat', 'signal_lens', 'signal_board', 'lamp_glow',
-  'sign_face', 'name_face', 'soil', 'grate', 'curb_ring', 'concrete', 'fence_chain', 'news_body', 'apron',
+  'sign_face', 'name_face', 'concrete', 'fence_chain', 'news_body', 'apron',
   'tuft_a', 'tuft_b', 'tuft_c', 'tuft_flower', 'slab', 'bed', 'contact', 'lightpool', 'stone',
 ]);
 
@@ -231,18 +231,15 @@ export class PropAssets {
     const blossom = makeLeafCardTexture(512, 5501, 348, 0.46, 2);
     const hedgeCard = makeLeafCardTexture(512, 4409, 98, 0.31, 1);
     const bark = makeBarkTexture(4111);
-    const soil = makeSoilTexture(5197);
-    const grate = makeGrateTexture(256);
     const signAtlas = makeSignAtlas();
     const nameAtlas = makeNameAtlas();
     const chain = makeChainLinkTexture();
     const halo = makeHaloTexture();
     const poster = makeAdPosterTexture(919);
     const apron = makeApronTexture(256, 77);
-    this.disposables.push(leafA, leafB, blossom, hedgeCard, bark, soil, grate, signAtlas, nameAtlas, chain, halo, poster, apron);
-    for (const t of [leafA, leafB, blossom, hedgeCard, grate]) t.anisotropy = aniso;
+    this.disposables.push(leafA, leafB, blossom, hedgeCard, bark, signAtlas, nameAtlas, chain, halo, poster, apron);
+    for (const t of [leafA, leafB, blossom, hedgeCard]) t.anisotropy = aniso;
     bark.repeat.set(1, 1);          // the canvas bark does not tile vertically: >1 shows a hard seam
-    soil.repeat.set(2, 2);
 
     /* --------------------------------------------------------- materials */
     const S = (o) => new THREE.MeshStandardMaterial(o);
@@ -268,9 +265,6 @@ export class PropAssets {
     this.nightLit(this.sway(this.mat('hedge_leaf', F(foliage(hedgeCard, 0xa4c07a))), 'hedge', 0.012, 0.2));
     this.nightLit(this.mat('hedge', S({ color: 0x4a5a34, roughness: 0.70, metalness: 0, vertexColors: true, envMapIntensity: 1.15 })));
 
-    this.mat('soil', S({ map: soil, color: 0x8e8172, roughness: 0.95 }));
-    this.mat('grate', S({ map: grate, alphaTest: 0.4, color: 0x6a6d70, roughness: 0.45, metalness: 0.9, side: THREE.DoubleSide }));
-    this.mat('curb_ring', S({ color: 0x9a978f, roughness: 0.80, metalness: 0 }));
     this.mat('concrete', S({ color: 0x9d9a93, roughness: 0.80, metalness: 0 }));
     this.mat('post_metal', S({ color: 0x5a6165, roughness: 0.40, metalness: 0.85, envMapIntensity: 1.25 }));
     this.mat('signal_metal', S({ color: 0x32383a, roughness: 0.40, metalness: 0.85, envMapIntensity: 1.25 }));
@@ -517,7 +511,6 @@ export class PropAssets {
         lodDist: 62, maxDist: 430, cap: 380, tint: true,
       });
     }
-    K('tree_pit', P(makeTreePit(), { cast: false }), { maxDist: 140, cap: 800 });
 
     // --- signals, signs, name blades
     for (const [id, kind] of [['traffic_light', 'post'], ['traffic_light_mast', 'mast']]) {

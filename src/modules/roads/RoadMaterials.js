@@ -16,7 +16,6 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { ROAD_TYPES, lampHeadLat } from './RoadTypes.js';
-import { SimplexNoise } from '../../shared/noise.js';
 import { makeRng } from '../../shared/random.js';
 
 export const INFO_SLOTS = 4096;
@@ -63,8 +62,6 @@ const MATERIAL_DEFS = {
   granite: { set: 'concrete', tile: 0.75, color: 0x6a6862, roughness: 0.70, normalScale: 0.9, paved: true, coat: 0.12, coatR: 0.35, wetRough: 0.20, wetAlb: 0.78 },
   // planted avenue median: real turf, darker and greener than any sidewalk, lit by the street lamps at night
   median: { set: 'grass', tile: 1.9, linear: [0.30, 0.40, 0.155], roughness: 0.85, normalScale: 1.5, paved: true, wet: 0.45, wetRough: 0.55, wetAlb: 0.80 },
-  // planting soil in the tree pits of the median
-  soil: { set: 'concrete', tile: 0.55, color: 0x4a4038, roughness: 0.95, normalScale: 1.2, paved: true, wet: 0.6, wetRough: 0.42, wetAlb: 0.72 },
   // The verge is NOT a lawn: it is the graded roadside slope. Kept dark and dirt-tinted (the mesher bakes a
   // gravel/dirt band and kerb-contact AO into its vertex colour) so no bright smooth band hugs the kerb.
   skirt: { set: 'grass', tile: 3.1, linear: [0.34, 0.42, 0.205], roughness: 0.85, normalScale: 1.25, skirt: true, plain: true, wet: 0.45, wetRough: 0.55, wetAlb: 0.82 },
@@ -793,77 +790,6 @@ function makeAsphaltDetail(seed) {
   return tex;
 }
 
-/** Procedural leaf-clump albedo (canvas), used for the median trees. */
-function makeLeafTexture(seed) {
-  const rng = makeRng(seed);
-  const size = 256;
-  const c = document.createElement('canvas');
-  c.width = c.height = size;
-  const g = c.getContext('2d');
-  g.fillStyle = '#3d6a2a';
-  g.fillRect(0, 0, size, size);
-  for (let i = 0; i < 2600; i++) {
-    const x = rng() * size, y = rng() * size, r = 3 + rng() * 9;
-    const l = 22 + rng() * 26, h = 84 + rng() * 26, s = 35 + rng() * 25;
-    g.fillStyle = `hsl(${h},${s}%,${l}%)`;
-    g.beginPath();
-    g.ellipse(x, y, r, r * (0.5 + rng() * 0.5), rng() * Math.PI, 0, Math.PI * 2);
-    g.fill();
-  }
-  const tex = new THREE.CanvasTexture(c);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
-  tex.anisotropy = 4;
-  return tex;
-}
-function makeBarkTexture(seed) {
-  const rng = makeRng(seed);
-  const w = 128, h = 256;
-  const c = document.createElement('canvas');
-  c.width = w; c.height = h;
-  const g = c.getContext('2d');
-  g.fillStyle = '#5b4a3b';
-  g.fillRect(0, 0, w, h);
-  for (let i = 0; i < 900; i++) {
-    const x = rng() * w, y = rng() * h, len = 8 + rng() * 40;
-    const l = 14 + rng() * 26;
-    g.strokeStyle = `hsl(${24 + rng() * 12},${20 + rng() * 15}%,${l}%)`;
-    g.lineWidth = 1 + rng() * 2;
-    g.beginPath(); g.moveTo(x, y); g.lineTo(x + (rng() - 0.5) * 4, y + len); g.stroke();
-  }
-  const tex = new THREE.CanvasTexture(c);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
-  return tex;
-}
-
-/** Procedural street tree: tapered trunk + noise-displaced canopy lobes. Groups: 0 = bark, 1 = leaves. */
-function makeTreeGeometry(seed) {
-  const noise = new SimplexNoise(seed);
-  const trunk = new THREE.CylinderGeometry(0.12, 0.24, 2.9, 8, 1).toNonIndexed();
-  trunk.translate(0, 1.45, 0);
-  const lobes = [[0, 3.7, 0, 1.75], [0.75, 3.15, 0.45, 1.25], [-0.7, 3.3, -0.4, 1.2], [0.15, 4.55, -0.35, 1.15], [-0.2, 3.0, 0.9, 1.0]];
-  const geos = [];
-  for (const [x, y, z, r] of lobes) {
-    const g = new THREE.IcosahedronGeometry(r, 2);
-    const pos = g.attributes.position;
-    for (let i = 0; i < pos.count; i++) {
-      let px = pos.getX(i), py = pos.getY(i), pz = pos.getZ(i);
-      const n = noise.noise3D(px * 0.9 + x, py * 0.9 + y, pz * 0.9 + z);
-      const s = 1 + 0.24 * n;
-      px *= s; py *= s * 0.92; pz *= s;
-      pos.setXYZ(i, px, py, pz);
-    }
-    g.translate(x, y, z);
-    geos.push(g);
-  }
-  const canopy = mergeGeometries(geos, false);
-  canopy.computeVertexNormals();
-  const merged = mergeGeometries([trunk, canopy], true);
-  merged.computeBoundingSphere();
-  return merged;
-}
-
 /**
  * Procedural street lamp / motorway mast. Local +X is the arm direction (the mesher yaws the instance so
  * the arm reaches over the carriageway). Groups: 0 = painted steel, 1 = luminaire glass (emissive at night).
@@ -950,13 +876,6 @@ export class RoadMaterials {
     post.name = 'roads/post';
     this.materials.set('post', engine.registerMaterial(post));
 
-    this.bark = engine.registerMaterial(new THREE.MeshStandardMaterial({ color: 0xb9a892, roughness: 0.88, metalness: 0, map: makeBarkTexture(11) }));
-    this.bark.name = 'roads/bark';
-    const leafTex = makeLeafTexture(7);
-    // leaves carry a waxy sheen — 0.90 was the "chalk" the material audit named (MATERIAL_TARGET: 0.70)
-    this.leaves = engine.registerMaterial(new THREE.MeshStandardMaterial({ color: 0xd8dcc8, roughness: 0.70, metalness: 0, map: leafTex, bumpMap: leafTex, bumpScale: 0.6 }));
-    this.leaves.name = 'roads/leaves';
-    this.treeGeometry = makeTreeGeometry(1234);
     this.postGeometry = new THREE.BoxGeometry(0.12, 0.78, 0.16);
     this.postGeometry.translate(0, 0.39, 0);
 
@@ -1048,9 +967,8 @@ export class RoadMaterials {
 
   dispose() {
     for (const m of this.materials.values()) m.dispose();
-    this.bark.dispose(); this.leaves.dispose();
     this.lampMetal.dispose(); this.lampGlow.dispose(); this.mastGlow.dispose();
-    this.treeGeometry.dispose(); this.postGeometry.dispose();
+    this.postGeometry.dispose();
     this.lampGeometry.street.dispose(); this.lampGeometry.mast.dispose();
     this.infoTex.dispose();
     this.aggregate.dispose();

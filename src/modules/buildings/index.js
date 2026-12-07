@@ -8,7 +8,7 @@
  *   + extras: get, at(x,z), levelUp, setLevel, setLots (fallback lots when no zoning module), refresh,
  *     setInfoView, stats, internals
  *
- * Records: { id, lotId, type, level, x, y, z, yaw, w, d, height, floors, residents, jobs, state, progress,
+ * Records: { id, lotId, type, level, x, y, z, yaw, w, d, height, floors, residents, occupants, jobs, state, progress,
  *            seed, age, stacks:[{x,y,z,r}], vents:[{x,y,z}] }   (stacks / vents in world coordinates — effects)
  * Events out: building:added, building:removed, building:levelup, building:completed.
  * Events in:  zones:changed (lots removed / rezoned → buildings removed), entity:selected, infoview:changed.
@@ -282,7 +282,7 @@ function spawn(lot, opts = {}) {
   const progress = state === 'built' ? 1 : Math.max(0, Math.min(0.999, opts.progress || 0));
   const b = {
     id, lotId: lot.id, type, level, x: lot.x, y: site.y, z: lot.z, yaw: lot.yaw || 0, w: lot.w, d: lot.d,
-    height: 0, floors: 0, residents: 0, jobs: 0, state, progress, seed, age: 0, builtAt: null,
+    height: 0, floors: 0, residents: 0, occupants: 0, jobs: 0, state, progress, seed, age: 0, builtAt: null,
     roadSegmentId: lot.roadSegmentId != null ? lot.roadSegmentId : null, stacks: [], vents: [],
   };
   const e = { b, lot, recipe: null, refs: [], detail: null, detailStep: -1, plinth: site.plinth, duration: buildSeconds(type, level) };

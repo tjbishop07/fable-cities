@@ -1,6 +1,6 @@
 /**
  * props — procedural canvas textures (deterministic, no downloads).
- * Everything here is generated once at init: leaf clumps, bark, soil, sign faces (one atlas,
+ * Everything here is generated once at init: leaf clumps, bark, sign faces (one atlas,
  * alpha-cut shapes), street-name blades, chain-link mesh and the lamp halo falloff.
  * Albedo/emissive canvases are tagged sRGB, masks NoColorSpace (ARCHITECTURE §3).
  */
@@ -35,22 +35,6 @@ export function makeBarkTexture(seed) {
     g.moveTo(x, y);
     g.lineTo(x + (rng() - 0.5) * 5, y + len);
     g.stroke();
-  }
-  return tex(c);
-}
-
-/** Dark, damp planting soil for tree pits. */
-export function makeSoilTexture(seed) {
-  const rng = makeRng(seed);
-  const S = 128, c = canvas(S, S), g = c.getContext('2d');
-  g.fillStyle = '#3a3028';
-  g.fillRect(0, 0, S, S);
-  for (let i = 0; i < 1400; i++) {
-    const x = rng() * S, y = rng() * S, r = 1 + rng() * 3.5;
-    g.fillStyle = `hsl(${24 + rng() * 16},${10 + rng() * 18}%,${8 + rng() * 22}%)`;
-    g.beginPath();
-    g.arc(x, y, r, 0, Math.PI * 2);
-    g.fill();
   }
   return tex(c);
 }
@@ -362,38 +346,6 @@ export function makeLeafCardTexture(size = 512, seed = 5, hueBase = 102, lightBa
     const light = lightBase * (0.74 + 0.5 * t) + (rng() - 0.5) * 0.055;
     leaf(p.x, p.y, r, rng() * Math.PI * 2, hue, 0.38 + rng() * 0.24, Math.max(0.1, light));
   });
-  return tex(c, { aniso: 16, wrap: THREE.ClampToEdgeWrapping });
-}
-
-/** Cast-iron tree grate: square plate with radial slots (alpha-cut openings + a bolt ring). */
-export function makeGrateTexture(size = 256) {
-  const c = canvas(size, size), g = c.getContext('2d');
-  const cx = size / 2, cy = size / 2, R = size * 0.5;
-  g.clearRect(0, 0, size, size);
-  g.fillStyle = '#3a3d40';
-  g.beginPath(); g.arc(cx, cy, R * 0.99, 0, Math.PI * 2); g.fill();
-  // radial slots
-  g.globalCompositeOperation = 'destination-out';
-  g.lineCap = 'butt';
-  for (let i = 0; i < 36; i++) {
-    const a = (i / 36) * Math.PI * 2;
-    g.strokeStyle = '#000'; g.lineWidth = size * 0.026;
-    g.beginPath();
-    g.moveTo(cx + Math.cos(a) * R * 0.28, cy + Math.sin(a) * R * 0.28);
-    g.lineTo(cx + Math.cos(a) * R * 0.80, cy + Math.sin(a) * R * 0.80);
-    g.stroke();
-  }
-  g.beginPath(); g.arc(cx, cy, R * 0.17, 0, Math.PI * 2); g.fill();     // trunk hole
-  g.globalCompositeOperation = 'source-over';
-  // speckled cast-iron highlights so the plate is not a flat silhouette
-  const rng = makeRng(4242);
-  for (let i = 0; i < 320; i++) {
-    const a = rng() * Math.PI * 2, rr = R * (0.18 + rng() * 0.78);
-    g.fillStyle = `rgba(${180 + rng() * 50 | 0},${180 + rng() * 50 | 0},${182 + rng() * 50 | 0},${0.05 + rng() * 0.1})`;
-    g.beginPath(); g.arc(cx + Math.cos(a) * rr, cy + Math.sin(a) * rr, size * 0.006 + rng() * size * 0.008, 0, Math.PI * 2); g.fill();
-  }
-  g.strokeStyle = 'rgba(210,214,218,0.28)'; g.lineWidth = size * 0.018;
-  g.beginPath(); g.arc(cx, cy, R * 0.86, 0, Math.PI * 2); g.stroke();
   return tex(c, { aniso: 16, wrap: THREE.ClampToEdgeWrapping });
 }
 

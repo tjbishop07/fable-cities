@@ -227,7 +227,7 @@ export class PropScatter {
       const f = FOOTPRINT[b.type] || FOOTPRINT.default;
       const yaw = b.yaw || 0;
       this.buildings.push({
-        x: b.x, z: b.z, hw: b.w * 0.5 * f[0], hd: b.d * 0.5 * f[1],
+        record: b, x: b.x, z: b.z, hw: b.w * 0.5 * f[0], hd: b.d * 0.5 * f[1],
         c: Math.cos(yaw), s: -Math.sin(yaw), lotId: b.lotId,
         lotHw: b.w * 0.5, lotHd: b.d * 0.5, frac: f,
       });
@@ -321,7 +321,7 @@ export class PropScatter {
         const sc = it.s || 1;
         const stretch = spec.rot ? (it.sx || 1) : 1;      // a stretched hedge piece gets a stretched shadow
         this.add('contact', {
-          x: it.x, y: it.y + 0.03, z: it.z, yaw: spec.rot ? it.yaw : 0, s: 1,
+          parking: it.parking, x: it.x, y: it.y + 0.03, z: it.z, yaw: spec.rot ? it.yaw : 0, s: 1,
           sx: spec.r[0] * 2 * sc * stretch, sy: 1, sz: spec.r[1] * 2 * sc,
         });
       }
@@ -383,11 +383,7 @@ export class PropScatter {
 
     const sidewalk = def.sidewalk || 0;
     const isAvenue = seg.type === 'avenue';
-    const treeStep = isAvenue ? 11.5 : 14.0;
-    const treeIn = clamp(sidewalk * 0.32, 0.55, 1.0);
-    const endClear = 8;
     const hydrantSide = rng() < 0.5 ? 1 : -1;
-    const parkSide = rng() < 0.5 ? 1 : -1;
 
     for (const side of [-1, 1]) {
       // --- bus stop first: it is the biggest thing on the kerb
@@ -408,36 +404,6 @@ export class PropScatter {
               this.add('sign_busstop', { x: q.x, y: f.y, z: q.z, yaw: this.faceRoad(f), s: 1 });
             }
           }
-        }
-      }
-
-      // --- street trees in a regular rhythm, skipping the slots the lamps already hold.
-      // A downtown block has a narrower walk than a suburb; at the old 1.6 m gate it got no trees
-      // at all, which is what the p4 critic saw. A narrow walk now gets the small ornamental in a
-      // pit instead of nothing.
-      if (sidewalk >= 1.15) {
-        const narrow = sidewalk < 1.6;
-        const phase = rng() * treeStep;
-        for (let s = s0 + endClear + phase; s < s1 - endClear; s += treeStep) {
-          if (rng() > 0.94 * D) continue;
-          const js = s + (rng() - 0.5) * 1.2;
-          if (!this.claim(seg, side, js, 1.25)) continue;
-          const e = this.edge(seg, js, side);
-          if (!e) continue;
-          const p = this.inset(e, treeIn);
-          if (this.isWater(p.x, p.z)) continue;
-          if (this.inBuilding(p.x, p.z, 0.6)) continue;
-          const r = rng();
-          const kindId = narrow ? (r < 0.5 ? 'tree_upright' : r < 0.82 ? 'tree_upright_b' : 'tree_small')
-            : r < 0.26 ? 'tree_broad' : r < 0.48 ? 'tree_broad_b'
-              : r < 0.64 ? 'tree_upright' : r < 0.78 ? 'tree_upright_b'
-                : r < 0.90 ? 'tree_small' : 'tree_conifer';
-          const sc = (narrow ? 0.74 : 0.84) + rng() * 0.36;
-          this.add(kindId, {
-            x: p.x, y: e.y - 0.02, z: p.z, yaw: rng() * Math.PI * 2, s: sc,
-            tint: this.crownTint(rng, this.crownSpecies(kindId)),
-          });
-          this.add('tree_pit', { x: p.x, y: e.y - 0.035, z: p.z, yaw: rng() * 3, s: clamp(sc * 0.9, 0.8, 1.05) });
         }
       }
 
@@ -533,33 +499,6 @@ export class PropScatter {
           const p = this.inset(e, 0.6);
           this.add('utility_box', { x: p.x, y: e.y, z: p.z, yaw: this.faceRoad(e), s: 1 });
         }
-      }
-    }
-
-    // --- kerbside parked cars: one side of a local street, tight against the kerb
-    if (seg.type === 'local' && usable > 42) {
-      const api = this.world.roads.api;
-      const slot = 6.4;
-      const side = parkSide;
-      let gap = 0;
-      for (let s = s0 + 13 + rng() * 5; s < s1 - 13; s += slot) {
-        if (gap > 0) { gap--; continue; }               // driveways and crossings break the row up
-        if (rng() > 0.72 * D) { gap = 1 + ((rng() * 3) | 0); continue; }
-        if (!this.claim(seg, side, s, 2.55, 'p')) continue;
-        const e = this.edge(seg, s, side);
-        if (!e) continue;
-        // outer flank 0.15 m off the kerb face → the car never overhangs the sidewalk
-        const p = this.inset(e, half - def.cwHalf + 1.12 + (rng() - 0.5) * 0.1);
-        const y = api.surfaceHeight ? api.surfaceHeight(p.x, p.z) : null;
-        const r = rng();
-        const id = r < 0.34 ? 'car_sedan' : r < 0.62 ? 'car_hatch' : r < 0.85 ? 'car_estate' : 'car_van';
-        const flip = rng() < 0.5 ? 0 : Math.PI;
-        const item = {
-          x: p.x, y: y == null ? e.y - 0.21 : y, z: p.z,
-          yaw: this.alongRoad(e) + flip + (rng() - 0.5) * 0.04, s: 1,
-        };
-        item.tint = this.carPalette[(rng() * this.carPalette.length) | 0];
-        this.add(id, item);
       }
     }
   }
@@ -762,6 +701,7 @@ export class PropScatter {
           }
         }
       }
+      this.curbParking(lot);
       this.lotParking(lot, rng);
       this.lotDressing(lot, rng, style);
       // a couple of shrubs in the front garden
@@ -908,6 +848,30 @@ export class PropScatter {
     }
   }
 
+  /** Reserve curb spaces only across the frontage of a completed property. */
+  curbParking(lot) {
+    const building = this.byLot.get(lot.id)?.record;
+    const seg = this.world.roads.segments.get(lot.roadSegmentId);
+    if (building?.state !== 'built' || seg?.type !== 'local' || !lot.frontage) return;
+    const rng = makeRng(hash2(this.world.seed, hashString('parking:' + lot.id)));
+    const spaces = Math.floor(lot.frontage.length / 6.4);
+    const centre = lot.frontage.t * seg.length;
+    const api = this.world.roads.api;
+    for (let i = 0; i < spaces; i++) {
+      const s = centre + (i - (spaces - 1) / 2) * 6.4;
+      if (rng() > 0.72 * this.density || s < seg.trimA + 7 || s > seg.length - seg.trimB - 7) continue;
+      if (!this.claim(seg, lot.side, s, 2.55, 'p')) continue;
+      const e = this.edge(seg, s, lot.side);
+      if (!e) continue;
+      const p = this.inset(e, (seg.width - api.types.local.carriageway) / 2 + 1.12);
+      const y = api.surfaceHeight?.(p.x, p.z) ?? e.y - 0.21;
+      const r = rng();
+      const id = r < 0.34 ? 'car_sedan' : r < 0.62 ? 'car_hatch' : r < 0.85 ? 'car_estate' : 'car_van';
+      this.add(id, { ...p, y, yaw: this.alongRoad(e), tint: rng.pick(this.carPalette),
+        parking: { building, minimum: 1 + i * 6 } });
+    }
+  }
+
   /**
    * Off-street parking: a gravel drive down the side of a house with a car on it. Placed only where
    * the plot is genuinely wider than the built mass, so a drive never runs through a wall.
@@ -932,10 +896,11 @@ export class PropScatter {
     const yawIn = Math.atan2(f.nx, f.nz);                       // +Z points into the lot
     this.add('driveway', { x, y: y + 0.02, z, yaw: yawIn, s: 1 });
     this.markPaved(x, z, 1.35, 2.7, yawIn);        // makeApron() is 2.7 x 5.4 m
-    if (rng() > 0.78) return;                                   // a few drives stay empty
+    if (b.record.state !== 'built' || rng() > 0.78) return;                                   // a few drives stay empty
     const r = rng();
     const id = r < 0.3 ? 'car_sedan' : r < 0.56 ? 'car_hatch' : r < 0.8 ? 'car_estate' : r < 0.92 ? 'car_van' : 'car_covered';
     const item = { x, y, z, yaw: yawIn + (rng() < 0.5 ? 0 : Math.PI) + (rng() - 0.5) * 0.05, s: 1 };
+    item.parking = { building: b.record, minimum: 1 };
     if (id !== 'car_covered') item.tint = this.carPalette[(rng() * this.carPalette.length) | 0];
     this.add(id, item);
   }
