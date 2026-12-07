@@ -19,6 +19,8 @@ import { clamp } from '../../shared/math.js';
 import { GroundCover } from './PropGround.js';
 
 const RANK = { path: 1, local: 2, avenue: 3, highway: 4 };
+// A parallel bay allows for a van's mirrors and clearance on both sides.
+const PARALLEL_BAY_WIDTH = 2.6;
 /** Share of the lot a built mass actually covers, per zone type (see indexBuildings). */
 const FOOTPRINT = {
   'res-low': [0.58, 0.52], 'res-high': [0.80, 0.72], 'com-low': [0.86, 0.80],
@@ -852,22 +854,27 @@ export class PropScatter {
   curbParking(lot) {
     const building = this.byLot.get(lot.id)?.record;
     const seg = this.world.roads.segments.get(lot.roadSegmentId);
-    if (building?.state !== 'built' || seg?.type !== 'local' || !lot.frontage) return;
+    if (building?.state !== 'built' || !seg || !lot.frontage) return;
+    const api = this.world.roads.api;
+    const profile = api.types?.[seg.type]?.definition;
+    if (!profile?.hasCurb || !profile.laneOffsets.length) return;
+    const laneEdge = profile.laneOffsets.at(-1) + profile.laneWidth / 2;
+    if (laneEdge + PARALLEL_BAY_WIDTH > profile.cwHalf) return;
+    const inset = seg.width / 2 - profile.cwHalf + PARALLEL_BAY_WIDTH / 2;
     const rng = makeRng(hash2(this.world.seed, hashString('parking:' + lot.id)));
     const spaces = Math.floor(lot.frontage.length / 6.4);
     const centre = lot.frontage.t * seg.length;
-    const api = this.world.roads.api;
     for (let i = 0; i < spaces; i++) {
       const s = centre + (i - (spaces - 1) / 2) * 6.4;
       if (rng() > 0.72 * this.density || s < seg.trimA + 7 || s > seg.length - seg.trimB - 7) continue;
       if (!this.claim(seg, lot.side, s, 2.55, 'p')) continue;
       const e = this.edge(seg, s, lot.side);
       if (!e) continue;
-      const p = this.inset(e, (seg.width - api.types.local.carriageway) / 2 + 1.12);
+      const p = this.inset(e, inset);
       const y = api.surfaceHeight?.(p.x, p.z) ?? e.y - 0.21;
       const r = rng();
       const id = r < 0.34 ? 'car_sedan' : r < 0.62 ? 'car_hatch' : r < 0.85 ? 'car_estate' : 'car_van';
-      this.add(id, { ...p, y, yaw: this.alongRoad(e), tint: rng.pick(this.carPalette),
+      this.add(id, { ...p, y, yaw: this.alongRoad(e) + (lot.side < 0 ? Math.PI : 0), tint: rng.pick(this.carPalette),
         parking: { building, minimum: 1 + i * 6 } });
     }
   }

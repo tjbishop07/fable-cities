@@ -4,12 +4,14 @@ import { BoxGeometry, MeshBasicMaterial, OrthographicCamera, Scene } from 'three
 import { EventBus } from '../../../core/EventBus.js';
 import { World } from '../../../core/World.js';
 import { RoadNetwork } from '../../roads/RoadNetwork.js';
-import { publicTypes } from '../../roads/RoadTypes.js';
+import { ROAD_TYPES, publicTypes } from '../../roads/RoadTypes.js';
 import { buildSegmentPieces } from '../../roads/RoadMesher.js';
 import { PropRenderer } from '../PropRenderer.js';
 import { PropScatter } from '../PropScatter.js';
 
-test('bare streets have no planted trees or parked cars, and occupied frontage unlocks parking', t => {
+const cars = ['car_sedan', 'car_hatch', 'car_estate', 'car_van', 'car_covered'];
+
+test('bare streets are clear and an occupied house parks in its driveway on a two-lane road', t => {
   const world = new World({ mapSize: 512, seed: 7, time: 12 });
   const network = new RoadNetwork(world, new EventBus());
   world.roads.api = { types: publicTypes(), sampleEdge: network.sampleEdge.bind(network),
@@ -21,7 +23,6 @@ test('bare streets have no planted trees or parked cars, and occupied frontage u
   assert.equal(pieces.trees?.length || 0, 0);
   assert.ok(!pieces.byMat.has('soil'));
 
-  const cars = ['car_sedan', 'car_hatch', 'car_estate', 'car_van', 'car_covered'];
   const trees = ['tree_broad', 'tree_broad_b', 'tree_upright', 'tree_upright_b', 'tree_small', 'tree_conifer', 'tree_pit'];
   const geometry = new BoxGeometry(), material = new MeshBasicMaterial();
   const kinds = new Map([...cars, ...trees, 'contact'].map(id => [id, {
@@ -49,7 +50,9 @@ test('bare streets have no planted trees or parked cars, and occupied frontage u
   home.state = 'built';
   scatter.scatter(2);
   const spaces = cars.flatMap(id => kinds.get(id).items);
-  assert.ok(spaces.length >= 2 && spaces.every(p => Math.abs(p.x) <= lot.w / 2));
+  assert.equal(spaces.length, 1);
+  assert.ok(Math.abs(spaces[0].x) <= lot.w / 2 && spaces[0].z - 2.7 >= lot.frontage.z,
+    'the whole driveway car fits behind the sidewalk');
   renderer.build();
   const drawn = () => { renderer.pass(camera); return cars.reduce((n, id) => n + (kinds.get(id).meshes[0]?.count || 0), 0); };
   assert.equal(drawn(), 0);
@@ -57,8 +60,46 @@ test('bare streets have no planted trees or parked cars, and occupied frontage u
   const first = drawn();
   assert.ok(first > 0);
   home.occupants = 40;
-  assert.ok(drawn() > first);
+  assert.equal(drawn(), first);
   home.occupants = 0;
   assert.equal(drawn(), 0);
   assert.equal(kinds.get('contact').meshes[0].count, 0);
+});
+
+test('curb parking requires a complete bay outside the outermost travel lane', () => {
+  // A straight eastbound segment; sampleEdge returns the outside of the sidewalk.
+  function park(profile, side) {
+    const width = 2 * (profile.cwHalf + 0.2 + profile.sidewalk);
+    const seg = { id: 'street', type: profile.id, width, length: 100, trimA: 0, trimB: 0 };
+    const building = { id: 1, lotId: 'lot1', state: 'built', w: 32, d: 20 };
+    const world = { seed: 7, buildings: { list: [building] }, roads: {
+      segments: new Map([[seg.id, seg]]),
+      api: { types: { [seg.type]: { definition: profile } },
+        sampleEdge: (_id, t, side) => ({ x: t * seg.length, y: 0, z: side * width / 2, nx: 0, nz: side }) },
+    } };
+    const kinds = new Map(cars.map(id => [id, { items: [] }]));
+    const scatter = new PropScatter({ world }, { kinds });
+    scatter.indexBuildings();
+    scatter.density = 2;
+    scatter.curbParking({ id: building.lotId, roadSegmentId: seg.id, side, frontage: { t: 0.5, length: 32 } });
+    return [...kinds.values()].flatMap(k => k.items);
+  }
+
+  const local = ROAD_TYPES.local;
+  for (const side of [-1, 1]) {
+    for (const profile of Object.values(ROAD_TYPES)) {
+      assert.equal(park(profile, side).length, 0, profile.id);
+    }
+    assert.equal(park({ ...local, cwHalf: 6.39 }, side).length, 0);
+    const profile = { ...local, cwHalf: 6.4 };
+    const spaces = park(profile, side);
+    assert.equal(spaces.length, 5);
+    for (const p of spaces) {
+      const distance = p.z * side;
+      // The widest parked van is 2.19 m across its mirrors.
+      assert.ok(distance - 1.095 > local.cwHalf && distance + 1.095 < profile.cwHalf);
+      assert.ok(Math.sin(p.yaw) * side > 0.99, 'parked car faces the adjacent traffic');
+    }
+    assert.deepEqual(spaces.map(p => p.parking.minimum).sort((a, b) => a - b), [1, 7, 13, 19, 25]);
+  }
 });
