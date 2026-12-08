@@ -90,8 +90,8 @@ export class Milestones {
       this.events.emit('notification', { kind, title, text });
     };
     const need = pop >= 20; // tell a first-time player about power/water while the village is still tiny
-    check('power', need && cov.power < 0.5, 'warning', 'Not enough electricity', 'Homes are without power. Build a power plant within reach.');
-    check('water', need && cov.water < 0.5, 'warning', 'Water shortage', 'Residents lack fresh water. Build a water tower nearby.');
+    check('power', need && cov.power < 0.5, 'warning', 'Not enough electricity', 'Homes are without power. Connect a wind turbine or power plant to their road.');
+    check('water', need && cov.water < 0.5, 'warning', 'Water shortage', 'Residents lack fresh water. Connect a water tower to their road.');
     check('sewage', need && cov.sewage < 0.5, 'warning', 'Sewage backing up', 'Waste water has nowhere to go — build a treatment plant.');
     check('garbage', pop >= 250 && cov.garbage < 0.5, 'warning', 'Garbage piling up', 'Add a landfill site to collect the city\'s trash.');
     check('health', pop >= 500 && cov.health < 0.4, 'info', 'No healthcare nearby', 'Citizens ask for a medical clinic.');

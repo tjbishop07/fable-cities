@@ -43,8 +43,9 @@ export const ROAD_TYPES = {
 };
 
 const servicePresentation = {
-  power: { label: 'Coal Power Plant', color: '#f4b942', desc: 'Supplies electricity to homes and businesses within 640 m. Pollutes — keep it away from housing.' },
-  water: { label: 'Water Tower', color: '#4fc3f7', desc: 'Pumps fresh water to the surrounding district. Serves 6,000 citizens.' },
+  water: { label: 'Water Tower', color: '#4fc3f7', desc: SERVICE_TYPES.water.description },
+  wind: { label: 'Small Wind Turbine', color: '#f4b942', desc: SERVICE_TYPES.wind.description },
+  power: { label: 'Coal Power Plant', color: '#f4b942', desc: 'Supplies up to 9,000 people on connected roads.' },
   sewage: { label: 'Sewage Treatment', color: '#c9a27e', desc: 'Treats waste water for 7,000 citizens. Place it downwind of housing.' },
   garbage: { label: 'Landfill Site', color: '#9ccc65', desc: 'Collects household and industrial garbage. Trucks need road access.' },
   police: { label: 'Police Station', color: '#8c9cf0', desc: 'Reduces crime and raises land value within 400 m.' },
@@ -68,8 +69,8 @@ export const INFO_VIEWS = {
   landvalue: { label: 'Land Value', icon: 'landvalue', color: '#ffd66b', desc: 'Where the city is worth the most. Parks, water and services raise it.', legend: { low: 'Low', high: 'High', stops: ['#1e3a5f', '#2b8ac6', '#6fe08c', '#ffd66b'] }, stat: 'landValue' },
   pollution: { label: 'Pollution', icon: 'pollution', color: '#b58cff', desc: 'Ground and air pollution from industry, traffic and landfills.', legend: { low: 'Clean', high: 'Toxic', stops: ['#2ea86f', '#c8b560', '#9b6b3f', '#5d2e8c'] }, stat: 'pollution', invert: true },
   happiness: { label: 'Happiness', icon: 'happiness', color: '#6fe08c', desc: 'How content each household is. Fix the red blocks first.', legend: { low: 'Unhappy', high: 'Delighted', stops: ['#ff5252', '#ffc247', '#8fd95a', '#2ea86f'] }, stat: 'happiness' },
-  power: { label: 'Electricity', icon: 'power', color: '#f4b942', desc: 'Power plant coverage. Buildings outside the glow have no electricity.', legend: { low: 'No power', high: 'Powered', stops: ['#1b1b2f', '#5a4a1c', '#c99a2e', '#ffe082'] }, stat: 'coverage.power', service: 'power' },
-  water: { label: 'Water & Sewage', icon: 'water', color: '#4fc3f7', desc: 'Water tower and sewage treatment coverage.', legend: { low: 'Dry', high: 'Served', stops: ['#1b1b2f', '#1f4d6e', '#2b8ac6', '#8fe0ff'] }, stat: 'coverage.water', service: 'water' },
+  power: { label: 'Electricity', icon: 'power', color: '#f4b942', desc: 'Yellow roads carry electricity from connected turbines and power plants.', legend: { low: 'No power', high: 'Powered', stops: ['#1b1b2f', '#5a4a1c', '#c99a2e', '#ffe082'] }, stat: 'coverage.power', service: 'power' },
+  water: { label: 'Water & Sewage', icon: 'water', color: '#4fc3f7', desc: 'Blue roads carry fresh water from connected towers. Sewage treatment is tracked separately.', legend: { low: 'Dry', high: 'Served', stops: ['#1b1b2f', '#1f4d6e', '#2b8ac6', '#8fe0ff'] }, stat: 'coverage.water', service: 'water' },
   zoning: { label: 'Zoning', icon: 'zone', color: '#8fd95a', desc: 'Show all zoned lots and their density.', legend: { chips: Object.entries(ZONE_LABELS).map(([id, label]) => ({ id, label, color: ZONE_COLORS[id] })) } },
 };
 
@@ -95,7 +96,7 @@ export const CATEGORIES = [
   {
     id: 'services', label: 'Services', icon: 'services', key: '3', color: '#4fc3f7',
     desc: 'Power, water, safety, health and education buildings.',
-    items: Object.entries(SERVICES).map(([id, s]) => ({ id, tool: 'service', label: s.label, icon: s.icon, color: s.color, cost: s.cost, upkeep: s.upkeep, desc: s.desc, stats: [`${s.radius} m radius`], options: { type: id, cost: s.cost, upkeep: s.upkeep } })),
+    items: Object.entries(SERVICES).map(([id, s]) => ({ id, tool: 'service', label: s.label, icon: s.icon, color: s.color, cost: s.cost, upkeep: s.upkeep, desc: s.desc, stats: [s.radius ? `${s.radius} m radius` : `${SERVICE_TYPES[id].capacity.toLocaleString('en-US')} citizens · via roads`], options: { type: id, cost: s.cost, upkeep: s.upkeep } })),
   },
   {
     id: 'bulldoze', label: 'Bulldoze', icon: 'bulldoze', key: '4', tool: 'bulldoze', hue: 'danger', color: '#ff6b6b',

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { onboardingSteps } from '../onboarding.js';
 
-const [road, zone, speed, grow] = onboardingSteps;
+const [road, zone, water, power, speed, grow] = onboardingSteps;
 
 test('the guide waits for land that can actually be zoned', () => {
   const world = { roads: { segments: new Map([[1, { type: 'highway' }]]) }, zones: { api: { cellCount: 0 } } };
@@ -33,4 +33,14 @@ test('speeding up is optional once residents arrive, and construction alone cann
   world.economy.population = 2;
   assert.equal(speed.done(world), true);
   assert.equal(grow.done(world), true);
+});
+
+test('both utilities must reach the first residential frontage, including when built out of order', () => {
+  const connected = new Set(['A:power', 'B:water']);
+  const world = { zones: { lots: [{ type: 'com-low', roadSegmentId: 'B' }, { type: 'res-low', roadSegmentId: 'A' },
+    { type: 'res-low', roadSegmentId: 'B' }] }, services: { api: { roadSupply: (id, type) => Number(connected.has(id + ':' + type)) } } };
+  assert.equal(water.done(world), false);
+  assert.equal(power.done(world), true);
+  connected.add('A:water');
+  assert.equal(water.done(world), true);
 });

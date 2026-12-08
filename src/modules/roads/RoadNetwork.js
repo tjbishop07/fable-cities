@@ -829,12 +829,12 @@ export class RoadNetwork {
   }
 
   // ------------------------------------------------------------------ queries
-  nearest(x, z, maxDist = 30) {
+  nearest(x, z, maxDist = 30, accepts) {
     const cands = this.grid.query({ minX: x - maxDist, maxX: x + maxDist, minZ: z - maxDist, maxZ: z + maxDist });
     let best = null, bestD2 = maxDist * maxDist;
     for (const id of cands) {
       const seg = this.segments.get(id);
-      if (!seg) continue;
+      if (!seg || (accepts && !accepts(seg))) continue;
       const c = closestOnPolyline(seg.samples.xs, seg.samples.zs, seg.samples.ds, seg.length, x, z);
       if (c.d2 < bestD2) { bestD2 = c.d2; best = { seg, c }; }
     }

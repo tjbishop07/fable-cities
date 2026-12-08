@@ -160,6 +160,7 @@ export class Economy {
     if (this._weekKey == null) { this._weekKey = wkey; this._weekStart = { day: t.day, month: t.month, year: t.year }; }
     else if (wkey !== this._weekKey) { this.closeWeek(this._weekKey); this._weekKey = wkey; this._weekStart = { day: t.day, month: t.month, year: t.year }; }
 
+    svc.network.resetDemand();
     const buildings = this.buildings();
     const bVersion = world.buildings.version;
     const sVersion = svc.version;
@@ -197,9 +198,11 @@ export class Economy {
       }
       st.seen = seenTag;
       st.cls = cls;
-      if (st.covVersion !== sVersion || st.x !== b.x || st.z !== b.z) {
+      if (st.covVersion !== sVersion || st.x !== b.x || st.z !== b.z || st.roadId !== b.roadSegmentId) {
+        st.roadId = b.roadSegmentId;
+        st.island = svc.network.islandAt(b.x, b.z, st.roadId);
         st.x = b.x; st.z = b.z; st.covVersion = sVersion;
-        for (let k = 0; k < SERVICE_IDS.length; k++) st.cov[k] = svc.rawCoverageAt(b.x, b.z, SERVICE_IDS[k]);
+        for (let k = 0; k < SERVICE_IDS.length; k++) st.cov[k] = svc.rawCoverageAt(b.x, b.z, SERVICE_IDS[k], b.roadSegmentId);
       }
       if (cls === 'residential') {
         const cap = Number.isFinite(b.residents) && b.residents > 0 ? b.residents : estimateCapacity(b, cls);
@@ -211,7 +214,7 @@ export class Economy {
         const wanted = homes <= 2 ? homes : Math.max(2, Math.round(homes * TARGET_OCCUPANCY));
         if (st.hh > homes) { st.occ *= homes / st.hh; st.hh = homes; } // capacity shrank (level change)
         // local desirability: utilities matter most, then safety/health, pollution hurts
-        const lp = st.cov[0] * svc.strain.power, lw = st.cov[1] * svc.strain.water;
+        const lp = st.island?.supply.power || 0, lw = st.island?.supply.water || 0;
         const localUtil = 0.25 + 0.75 * Math.min(1, (lp + lw) * 0.5 + 0.15);
         const free = wanted - st.hh;
         if (free > 0) {
@@ -240,6 +243,7 @@ export class Economy {
           }
         }
         b.occupants = st.occ; // Actual residents, distinct from the building recipe’s capacity.
+        if (st.island) { st.island.residents += st.occ; st.island.homes += cap; }
         pop += st.occ;
         households += st.hh;
         if (seenTag - st.since >= SETTLE_HOURS) { settledCap += cap; settledPop += st.occ; }
@@ -256,6 +260,7 @@ export class Economy {
         const cap = Number.isFinite(b.jobs) && b.jobs > 0 ? b.jobs : estimateCapacity(b, cls);
         st.cap = cap;
         jobs[cls] += cap;
+        if (st.island) st.island.jobs += cap;
         if (cls === 'industrial') pollutionSources.push(b);
       }
     }
@@ -297,10 +302,22 @@ export class Economy {
       demandByType[id] = Math.max(0, served);
     }
     const efficiency = e.money < 0 ? 0.6 : 1;
+    for (const b of svc.list) {
+      if (!b.workers) continue;
+      const island = svc.network.islandAt(b.x, b.z, b.roadSegmentId);
+      if (island) island.jobs += b.workers;
+    }
     svc.updateStrain(demandByType, efficiency);
     for (let k = 0; k < SERVICE_IDS.length; k++) {
       const id = SERVICE_IDS[k];
       cov[id] = clamp01(covOf(k) * svc.strain[id]);
+    }
+
+    for (const type of ['water', 'power']) {
+      const weight = covWeight || capWeight;
+      const served = svc.network.islands.reduce((sum, island) =>
+        sum + (covWeight ? island.residents : island.homes) * island.supply[type], 0);
+      cov[type] = weight ? served / weight : 0;
     }
 
     // ---------- 4. pollution, congestion, education, land value ----------

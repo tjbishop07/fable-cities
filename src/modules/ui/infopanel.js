@@ -75,11 +75,11 @@ export function createInfoPanel(hud) {
   }
 
   /** Service coverage at a point — only when the simulation exposes it. → { id: 0..1 } | null */
-  function coverageAt(x, z) {
+  function coverageAt(x, z, roadId) {
     const api = world.services && world.services.api;
     if (!api || typeof api.coverageAt !== 'function' || !num(x) || !num(z)) return null;
     try {
-      const c = api.coverageAt(x, z);
+      const c = api.coverageAt(x, z, null, roadId);
       if (!c || typeof c !== 'object') return null;
       const out = {};
       for (const id of SERVICE_ORDER) if (num(c[id])) out[id] = c[id];
@@ -118,7 +118,7 @@ export function createInfoPanel(hud) {
       title: buildingName(b, zoneLabel),
       sub: (built ? `Level ${level}` : 'Under construction') + (district ? ` · ${district}` : '') + debugId(b.id != null ? `#${b.id}` : null, b.lotId != null ? `lot ${b.lotId}` : null),
       level, levelProgress: num(b.levelProgress) ? b.levelProgress : null, // no progress bar unless the simulation tracks it
-      fields, services: coverageAt(b.x, b.z),
+      fields, services: coverageAt(b.x, b.z, b.roadSegmentId),
       focus: num(b.x) && num(b.z) ? { x: b.x, z: b.z, size: Math.max(b.w || 20, b.d || 20, b.height || 10) } : null,
     };
   }
@@ -131,7 +131,8 @@ export function createInfoPanel(hud) {
     if (eff != null) fields.push({ k: 'Efficiency', v: fmtPct(eff), icon: 'efficiency', cls: eff >= 0.85 ? 'is-good' : eff >= 0.6 ? 'is-warn' : 'is-bad', bar: eff, barColor: eff >= 0.85 ? '#6fe08c' : eff >= 0.6 ? '#ffc247' : '#ff6b6b' });
     fields.push({ k: 'Capacity', v: num(s.capacity) ? fmtInt(s.capacity) : '—', icon: 'people', small: num(s.capacity) ? 'citizens' : null });
     fields.push({ k: 'Workers', v: num(s.workers) ? fmtInt(s.workers) : '—', icon: 'jobs', small: num(s.staff) ? `${fmtInt(s.staff)} present` : null });
-    fields.push({ k: 'Range', v: num(s.radius) ? fmtInt(s.radius) : '—', icon: 'target', small: 'm' });
+    if (def.radius === 0) fields.push({ k: 'Road connection', v: s.roadSegmentId ? 'Connected' : 'Offline', icon: 'road', cls: s.roadSegmentId ? 'is-good' : 'is-warn' });
+    else fields.push({ k: 'Range', v: num(s.radius) ? fmtInt(s.radius) : '—', icon: 'target', small: 'm' });
     if (num(s.upkeep)) fields.push({ k: 'Upkeep', v: fmtMoney(-s.upkeep), icon: 'coin', cls: 'is-bad', small: `/ ${per()}` });
     if (num(def.cost)) fields.push({ k: 'Build cost', v: fmtMoney(def.cost), icon: 'coin' });
     if (s.state && s.state !== 'built' && s.state !== 'active') fields.push({ k: 'Status', v: String(s.state), icon: 'crane', cls: 'is-warn', span: true });
@@ -197,7 +198,7 @@ export function createInfoPanel(hud) {
       __view: true, kind: 'lot', entity: l, icon: 'zone', thumb: ZONE_LABELS[type] ? type : null, chip: ZONE_COLORS[type] || '#4fc3f7', kindLabel: 'Zoned lot',
       title: `${ZONE_LABELS[type] ? short(ZONE_LABELS[type]) : type} lot`,
       sub: `${road ? streetName(road) : 'No road access'}${district ? ` · ${district}` : ''}${debugId(l.id != null ? `lot ${l.id}` : null, l.roadSegmentId != null ? `road ${l.roadSegmentId}` : null)}`,
-      fields, services: coverageAt(l.x, l.z), focus: num(l.x) && num(l.z) ? { x: l.x, z: l.z, size: Math.max(l.w || 16, l.d || 16) * 2 } : null,
+      fields, services: coverageAt(l.x, l.z, l.roadSegmentId), focus: num(l.x) && num(l.z) ? { x: l.x, z: l.z, size: Math.max(l.w || 16, l.d || 16) * 2 } : null,
     };
   }
 

@@ -148,6 +148,7 @@ export function update(dt) {
 }
 
 export function dispose() {
+  services?.dispose();
   if (visuals) visuals.dispose();
   if (hud) hud.dispose();
 }

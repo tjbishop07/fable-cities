@@ -83,7 +83,7 @@ export function createInfoView(hud) {
     if (def.service) {
       const s = serviceStats(def.service);
       if (s) {
-        const noun = def.service === 'power' ? 'Power plants' : def.service === 'water' ? 'Water towers' : 'Facilities';
+        const noun = def.service === 'power' ? 'Generators' : def.service === 'water' ? 'Water towers' : 'Facilities';
         push(noun, fmtInt(s.count), s.count > 0 ? '' : 'is-bad', num(s.count));
         push('Capacity', num(s.capacity) ? `${fmtInt(s.capacity)} citizens` : null);
         push('Demand', num(s.demand) ? `${fmtInt(s.demand)} citizens` : null);

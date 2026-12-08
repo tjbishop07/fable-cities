@@ -16,9 +16,10 @@ import { makeRng, hashString } from '../../shared/random.js';
 import { smoothstep } from '../../shared/math.js';
 import { SERVICE_TYPES } from './services.js';
 import { serviceSite } from '../../shared/serviceSite.js';
-import { RECIPES, makeBuilder } from './recipes.js';
+import { RECIPES, makeBuilder, turbineRotorGeometry } from './recipes.js';
 import { buildDriveway } from './driveway.js';
 import { buildVehicle } from './vehicles.js';
+import { makeChainLinkTexture } from '../props/PropTextures.js';
 import { makeWindowSet, makeSign, makeRollerDoor, makeGarbage, makeHedge, makeLightPool, makeFlag, makeChevron, PANES, WINDOW_ROWS } from './textures.js';
 import { InfoViewOverlay } from './infoview.js';
 import { StandInBuildings } from './standins.js';
@@ -55,6 +56,7 @@ export class ServiceVisuals {
     ctx.scene.add(this.group);
     this.materials = null;
     this.meshes = new Map();
+    this.rotors = new Map();
     this.smokeIds = [];
     this._dirty = false;
     this._loading = null;
@@ -157,7 +159,7 @@ export class ServiceVisuals {
         louvre: reg(new THREE.MeshStandardMaterial({ map: roller.map, normalMap: roller.normalMap, roughnessMap: roller.roughnessMap, color: 0x55595d, roughness: 1, metalness: 0.4 })),
         hedge: reg(new THREE.MeshStandardMaterial({ map: hedgeT.map, normalMap: hedgeT.normalMap, color: 0x9fb187, roughness: 0.95, metalness: 0, normalScale: new THREE.Vector2(1.6, 1.6) })),
         garbage: reg(new THREE.MeshStandardMaterial({ map: garbage.map, normalMap: garbage.normalMap, roughness: 0.9, metalness: 0 })),
-        mesh: reg(new THREE.MeshStandardMaterial({ color: 0x2f3236, roughness: 0.7, metalness: 0.5, transparent: true, opacity: 0.28, side: THREE.DoubleSide, depthWrite: false })),
+        mesh: reg(new THREE.MeshStandardMaterial({ map: makeChainLinkTexture(), color: 0xb7bec1, roughness: 0.65, metalness: 0.45, alphaTest: 0.32, side: THREE.DoubleSide })),
         streak: reg(new THREE.MeshStandardMaterial({ color: 0x050505, roughness: 1, metalness: 0, transparent: true, opacity: 0.30, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 })),
         dark: paint(0x2a2b2e, 0.9, 0.05),
         dark_metal: paint(0x3a3d42, 0.55, 0.55),
@@ -212,6 +214,11 @@ export class ServiceVisuals {
     const push = (key, geo) => { if (!byKey.has(key)) byKey.set(key, []); byKey.get(key).push(geo); };
     const world = this.ctx.world;
     const smoke = [], driveways = [];
+    for (const [id, rotor] of this.rotors) {
+      if (this.services.api.get(id)) continue;
+      this.group.remove(rotor);
+      this.rotors.delete(id);
+    }
     for (const b of this.services.list) {
       const def = SERVICE_TYPES[b.type];
       const recipe = RECIPES[b.type];
@@ -226,6 +233,20 @@ export class ServiceVisuals {
         if (h < lo) lo = h;
       }
       b.y = y;
+      if (b.type === 'wind') {
+        let rotor = this.rotors.get(b.id);
+        if (!rotor) {
+          this.rotorGeometry ??= turbineRotorGeometry();
+          rotor = new THREE.Mesh(this.rotorGeometry, this.materials.paint_water || this.materials.concrete);
+          rotor.name = 'wind-turbine-rotor';
+          rotor.castShadow = true;
+          rotor.rotation.order = 'YXZ';
+          rotor.rotation.set(0, yaw, (hashString(b.id) % 360) * Math.PI / 180);
+          this.group.add(rotor);
+          this.rotors.set(b.id, rotor);
+        }
+        rotor.position.set(b.x + 2.14 * sn, y + 21.8, b.z + 2.14 * c);
+      }
       const rng = makeRng(hashString(b.id));
       const P = makeBuilder(y - lo, serviceSite(def, b.x, b.z, yaw));
       recipe(P, def, rng);
@@ -240,7 +261,7 @@ export class ServiceVisuals {
       }
       for (const v of P.vehicles) {
         const parts = buildVehicle(v.model, makeRng(hashString(b.id + ':' + v.model + ':' + v.x.toFixed(1) + v.z.toFixed(1))));
-        const lm = new THREE.Matrix4().compose(new THREE.Vector3(v.x, 0.02, v.z), new THREE.Quaternion().setFromEuler(new THREE.Euler(0, v.yaw, 0)), _s);
+        const lm = new THREE.Matrix4().compose(new THREE.Vector3(v.x, v.y ?? 0.02, v.z), new THREE.Quaternion().setFromEuler(new THREE.Euler(0, v.yaw, 0)), _s);
         lm.premultiply(_m);
         for (const { key, geo } of parts) push(key, geo.applyMatrix4(lm));
       }
@@ -278,7 +299,7 @@ export class ServiceVisuals {
       if (NO_AO.has(key)) mesh.layers.enable(this.ctx.engine.LAYER_NO_AO ?? 1);
       else mesh.layers.enable(this.ctx.engine.LAYER_REFLECTED ?? 3); // static architecture shows in planar water reflections
       if (key === 'pool') mesh.renderOrder = 6;
-      if (key === 'mesh' || key === 'streak') mesh.renderOrder = 4;
+      if (key === 'streak') mesh.renderOrder = 4;
       this.group.add(mesh);
       this.meshes.set(key, mesh);
     }
@@ -321,6 +342,9 @@ export class ServiceVisuals {
       const pool = this.meshes.get('pool');
       if (pool) pool.visible = soft > 0.02;
     }
+    if (!this.ctx.world.time.paused) {
+      for (const rotor of this.rotors.values()) rotor.rotation.z -= dt * 1.1;
+    }
     this.standins.update();
     this.infoView.update(dt);
   }
@@ -334,6 +358,9 @@ export class ServiceVisuals {
     if (fx) for (const id of this.smokeIds) fx.removeSource(id);
     for (const mesh of this.meshes.values()) { this.group.remove(mesh); mesh.geometry.dispose(); }
     this.ctx.scene.remove(this.group);
+    this.rotors.clear();
+    this.rotorGeometry?.dispose();
+    this.materials?.mesh?.map?.dispose();
     this.standins.dispose();
     this.infoView.dispose();
   }

@@ -108,6 +108,7 @@ diffuseColor.rgb *= mix( 1.0, uWetTune.z, rdWet );
 const GLSL_COMMON_FRAG = /* glsl */ `
 uniform float uNight;
 uniform sampler2D uInfoTex;
+uniform vec4 uUtilityWave; // origin XZ, radius, opacity
 uniform vec3 uLampColor;
 varying vec4 vRoad;
 varying vec2 vTurns;
@@ -115,6 +116,15 @@ varying vec3 vWPos;
 varying float vSeg;
 varying float vDark;
 varying vec2 vRoadUv;   // (lateral, along) in the road's own frame, metres — on the junction fan it is the dominant arm's frame
+
+vec4 rd_info() {
+  vec4 tint = texture2D(uInfoTex, vec2((vSeg + 0.5) / ${INFO_SLOTS.toFixed(1)}, 0.5));
+  if (uUtilityWave.w > 0.0) {
+    float behind = uUtilityWave.z - distance(vWPos.xz, uUtilityWave.xy);
+    tint.a *= smoothstep(-8.0, 2.0, behind) * (1.0 - 0.65 * smoothstep(4.0, 30.0, behind)) * uUtilityWave.w;
+  }
+  return tint;
+}
 
 struct RdLight { float diff; float spec; };
 
@@ -276,7 +286,7 @@ float rdTrack = 0.0;
 float rdPatch = 0.0;
 float midLane = 0.0;
 vec3 rdAgg = vec3(0.5);
-vec4 rdInfo = texture2D(uInfoTex, vec2((vSeg + 0.5) / ${INFO_SLOTS.toFixed(1)}, 0.5));
+vec4 rdInfo = rd_info();
 {
   float lat = vRoad.x; float along = vRoad.y; float dA = vRoad.z; float dB = vRoad.w;
   bool isFan = dA < -5.0e4;
@@ -536,7 +546,7 @@ totalEmissiveRadiance += rdInfo.rgb * (rdInfo.a * 0.22);
 
 /** Sidewalk / kerb: baked AO, night light pools spilling from the road lamps (diffuse only) + info tint. */
 const GLSL_PAVED = /* glsl */ `
-vec4 rdInfo = texture2D(uInfoTex, vec2((vSeg + 0.5) / ${INFO_SLOTS.toFixed(1)}, 0.5));
+vec4 rdInfo = rd_info();
 diffuseColor.rgb *= 1.0 - vDark;
 diffuseColor.rgb = mix(diffuseColor.rgb, rdInfo.rgb, rdInfo.a * 0.6);
 `;
@@ -608,7 +618,7 @@ function asphaltUniforms(type, shared, def) {
     // x = aggregate repeats per metre (1/3.2 m → 6-14 cm stones), y = the macro cluster octave (1/11 m)
     uAggScale: { value: new THREE.Vector2(1 / (def.aggTile || 3.2), 1 / ((def.aggTile || 3.2) * 3.4)) },
     uNight: shared.uNight,
-    uInfoTex: shared.uInfoTex,
+    uInfoTex: shared.uInfoTex, uUtilityWave: shared.uUtilityWave,
     ...wetUniforms(def, shared),
   };
 }
@@ -658,7 +668,7 @@ function glowMat(material) {
 }
 
 function patchPaved(material, shared, def) {
-  const uniforms = { uNight: shared.uNight, uInfoTex: shared.uInfoTex, uLampColor: { value: new THREE.Color(1.0, 0.70, 0.40) }, ...wetUniforms(def, shared) };
+  const uniforms = { uNight: shared.uNight, uInfoTex: shared.uInfoTex, uUtilityWave: shared.uUtilityWave, uLampColor: { value: new THREE.Color(1.0, 0.70, 0.40) }, ...wetUniforms(def, shared) };
   material.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, uniforms);
     shader.vertexShader = shader.vertexShader.replace('#include <common>', VERT_ATTRS).replace('#include <begin_vertex>', VERT_BODY);
@@ -835,7 +845,7 @@ export class RoadMaterials {
     // uWetness is the ENGINE's global uniform: one write by the environment module reaches every road
     // material, and declaring it here makes the environment hook skip its own declaration (see ARCHITECTURE §3).
     this.shared = {
-      uNight: { value: 0 }, uInfoTex: { value: this.infoTex }, uAgg: { value: this.aggregate },
+      uNight: { value: 0 }, uInfoTex: { value: this.infoTex }, uUtilityWave: { value: new THREE.Vector4(0, 0, 0, 0) }, uAgg: { value: this.aggregate },
       uWetness: engine.globalUniforms.uWetness,
     };
     this.wetness = -1;

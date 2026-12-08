@@ -4,14 +4,19 @@ export const ROAD_UPKEEP = { local: 0.30, avenue: 0.64, highway: 1.01, path: 0.0
 /** Service purchase cost and weekly upkeep in city units, radius in metres, capacity in people. */
 export const SERVICE_TYPES = {
   power: {
-    id: 'power', name: 'Coal Power Plant', group: 'utilities', radius: 640, capacity: 9000,
+    id: 'power', name: 'Coal Power Plant', group: 'utilities', network: 'power', radius: 0, capacity: 9000,
     cost: 120000, upkeep: 1150, workers: 40, w: 60, d: 42, height: 22, color: 0xf4b942, icon: '⚡',
-    description: 'Supplies electricity to homes and businesses within range.',
+    description: 'Supplies electricity to homes and businesses on connected roads.',
   },
   water: {
-    id: 'water', name: 'Water Tower', group: 'utilities', radius: 480, capacity: 6000,
+    id: 'water', name: 'Water Tower', group: 'utilities', network: 'water', radius: 0, capacity: 6000,
     cost: 32000, upkeep: 260, workers: 6, w: 18, d: 18, height: 27, color: 0x4fc3f7, icon: '💧',
-    description: 'Pumps fresh water to the surrounding district.',
+    description: 'Pumps fresh water along connected roads.',
+  },
+  wind: {
+    id: 'wind', name: 'Small Wind Turbine', group: 'utilities', network: 'power', radius: 0, capacity: 1200,
+    cost: 16000, upkeep: 120, workers: 2, w: 16, d: 12, height: 32, color: 0xf4b942, icon: '⚡',
+    description: 'Generates electricity for up to 1,200 people on connected roads.',
   },
   sewage: {
     id: 'sewage', name: 'Sewage Treatment Plant', group: 'utilities', radius: 600, capacity: 7000,

@@ -167,7 +167,7 @@ export class InfoViewOverlay {
   legend(type) {
     if (!type) return null;
     const def = SERVICE_TYPES[type];
-    const name = def ? def.name : type === 'utilities' ? 'Utilities' : 'All services';
+    const name = type === 'power' ? 'Electricity' : type === 'water' ? 'Water' : def ? def.name : type === 'utilities' ? 'Utilities' : 'All services';
     const hex = '#' + (this._color || new THREE.Color(0x35d38a)).getHexString();
     return {
       title: `${name} coverage`,
@@ -229,7 +229,7 @@ export class InfoViewOverlay {
     const half = this.ctx.world.half;
     const data = this.data;
     const types = this.typesFor(this.type);
-    const bList = svc.list.filter((b) => types.includes(b.type));
+    const bList = svc.list.filter((b) => b.radius && types.includes(b.type));
     const dev = new Float32Array(n * n);
     const mark = (x, z, r) => {
       const i0 = Math.max(0, Math.floor((x - r + half) / res)), i1 = Math.min(n - 1, Math.floor((x + r + half) / res));
@@ -264,6 +264,7 @@ export class InfoViewOverlay {
       dev[j * n + i] = s / c;
     }
     // signed distance to the coverage boundary: per type the nearest facility edge, composite = worst type
+    const roadGrids = new Map(types.filter(t => SERVICE_TYPES[t].network).map(t => [t, svc.coverageGrid(t, true)]));
     const byType = types.map((t) => svc.list.filter((b) => b.type === t));
     for (let j = 0; j < n; j++) {
       const cz = -half + (j + 0.5) * res;
@@ -272,8 +273,10 @@ export class InfoViewOverlay {
         let c = types.length ? 1 : 0, sd = -Infinity;
         for (let k = 0; k < types.length; k++) {
           const t = types[k];
-          const v = svc.rawCoverageAt(cx, cz, t) * svc.strain[t];
+          const roadGrid = roadGrids.get(t);
+          const v = roadGrid ? svc.sampleGrid(roadGrid, cx, cz) : svc.rawCoverageAt(cx, cz, t) * svc.strain[t];
           if (v < c) c = v;
+          if (roadGrid) { sd = Math.max(sd, (0.5 - v) * 2 * SD_RANGE); continue; }
           let dMin = Infinity;
           for (const b of byType[k]) { const d = Math.hypot(cx - b.x, cz - b.z) - b.radius; if (d < dMin) dMin = d; }
           if (dMin > sd) sd = dMin;
@@ -295,7 +298,7 @@ export class InfoViewOverlay {
     this._updateRings(true);
     if (this.standins) this.standins.setCoverage((x, z) => {
       let c = 1;
-      for (const t of types) { const v = svc.rawCoverageAt(x, z, t) * svc.strain[t]; if (v < c) c = v; }
+      for (const t of types) { const v = svc.coverageAt(x, z, t); if (v < c) c = v; }
       return types.length ? c : 0;
     }, this._color);
   }

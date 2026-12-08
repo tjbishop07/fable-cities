@@ -2,8 +2,8 @@
  * Guided start — the first four minutes of an empty map.
  *
  * A stranger who opens a link lands on grass with no idea that roads come first, that zoning only
- * works beside a road, or that the clock is what builds the city. This is a four-step objective card
- * that lives in the HUD, points at the control each step needs and completes on a real world event
+ * works beside a road, or that the clock is what builds the city. This objective card
+ * lives in the HUD, points at the control each step needs and completes on a real world event
  * (`roads:changed`, `zones:changed`, `time:speed`, `economy:changed`) — never on a timer.
  *
  * It is absent entirely when the demo city is loaded (`config.demo`), for a showcase, and for the rest
@@ -19,6 +19,34 @@ const readDismissed = () => { try { return sessionStorage.getItem(DISMISS_KEY) =
 const writeDismissed = () => { try { sessionStorage.setItem(DISMISS_KEY, '1'); } catch (_) { /* private mode */ } };
 
 const isResidential = (type) => ZONE_BY_ID[type]?.demand === 'residential';
+
+function utilityStep(id, building, name) {
+  const water = id === 'water';
+  const hasSource = w => w.services.list.some(b => w.services.types[b.type]?.network === id);
+  const supplied = w => {
+    const lot = w.zones.lots.find(l => isResidential(l.type));
+    return !!lot && (w.services.api?.roadSupply(lot.roadSegmentId, id) || 0) > 0;
+  };
+  return {
+    id, icon: id, color: water ? '#4fc3f7' : '#ffd66b',
+    title: water ? 'Bring water to your first homes' : 'Switch on the power',
+    text: w => {
+      if (supplied(w)) return [water ? 'Fresh water is flowing to your homes.' : 'Your homes have electricity.'];
+      if (hasSource(w)) return ['Join the road at your ', h('b', water ? 'water tower' : 'generator'),
+        ' entrance to the street beside your first homes. Use ', h('b', 'Roads'), ' to close the gap.'];
+      return ['Open ', h('b', 'Services'), ' and choose ', h('b', name), '. Place it on open land beside the street where you zoned homes.'];
+    },
+    armedText: () => ['Face the entrance toward the street, across from or just past the housing. When the preview says ',
+      h('b', 'Road connected'), ', click to supply ', water ? 'water' : 'electricity', ' along that road.'],
+    armed: w => !hasSource(w) && w.tool.active === 'service' && (w.tool.options.type === building || (!water && w.tool.options.type === 'power')),
+    target: hud => {
+      if (hasSource(hud.world)) return hud.toolbar.catBtns.get('roads');
+      return (hud.toolbar.openId === 'services' && hud.toolbar.itemBtns.get(building)) || hud.toolbar.catBtns.get('services');
+    },
+    done: supplied,
+    on: ['services:changed', 'roads:changed', 'zones:changed'],
+  };
+}
 
 /**
  * Each step: what it asks, which HUD control it rings, and the world state that finishes it.
@@ -45,6 +73,8 @@ export const onboardingSteps = [
     done: (w) => w.zones.lots.some((lot) => isResidential(lot.type)),
     on: ['zones:changed'],
   },
+  utilityStep('water', 'water', 'Water Tower'),
+  utilityStep('power', 'wind', 'Small Wind Turbine'),
   {
     id: 'speed', icon: 'fast3', color: '#ffd66b',
     title: 'Let the clock run',
@@ -105,7 +135,7 @@ export function createOnboarding(hud) {
     setText(titleEl, s.title);
     clear(textEl);
     const armed = s.armed && s.armed(world) && s.armedText;
-    for (const n of (armed ? s.armedText() : s.text())) textEl.appendChild(n instanceof Node ? n : document.createTextNode(String(n)));
+    for (const n of (armed ? s.armedText() : s.text(world))) textEl.appendChild(n instanceof Node ? n : document.createTextNode(String(n)));
     for (let i = 0; i < dotEls.length; i++) {
       setClass(dotEls[i], 'is-done', i < state.i);
       setClass(dotEls[i], 'is-now', i === state.i);
@@ -125,6 +155,7 @@ export function createOnboarding(hud) {
     setTimeout(() => {
       el.classList.remove('is-done');
       state.busy = false;
+      if (!s.done(world)) { renderStep(); return; }
       state.i++;
       // A step whose condition is already satisfied (speed already high, say) should not sit there asking.
       while (state.i < onboardingSteps.length && onboardingSteps[state.i].done(world)) { setClass(dotEls[state.i], 'is-done', true); state.i++; }
@@ -141,9 +172,9 @@ export function createOnboarding(hud) {
     setText(badge, '✓');
     setText(kicker, 'You are running a city');
     iconEl.innerHTML = `<span class="fc-icon">${icon('sparkle')}</span>`;
-    setText(titleEl, 'That is the whole loop');
+    setText(titleEl, 'Your first block is online');
     clear(textEl);
-    for (const n of ['Road, zone, let time run. Watch the ', h('b', 'demand bars'), ' and add ', h('b', 'Services'), ' as people arrive.']) {
+    for (const n of ['Your homes have water and electricity. Extend a ', h('b', 'connected road'), ' to bring both services to the next block.']) {
       textEl.appendChild(n instanceof Node ? n : document.createTextNode(String(n)));
     }
     for (const d of dotEls) setClass(d, 'is-done', true);
@@ -181,8 +212,15 @@ export function createOnboarding(hud) {
     setTimeout(() => el.classList.remove('is-new'), 500);
   }
 
-  function check() {
+  function check(recheckEarlierSteps = false) {
     if (!state.active || state.finished || state.frozen) return;
+    if (state.busy) return;
+    // Splitting a road changes its IDs immediately. Zoning reassigns lot frontages in its
+    // next update, before the HUD tick. Only then can an earlier hookup be reported lost.
+    if (recheckEarlierSteps) {
+      const missing = onboardingSteps.findIndex((step, i) => i < state.i && i < 4 && !step.done(world));
+      if (missing >= 0) { state.i = missing; renderStep(); }
+    }
     const s = onboardingSteps[state.i];
     if (s && s.done(world)) advance();
   }
@@ -191,6 +229,7 @@ export function createOnboarding(hud) {
   // for a module that mutates the world without emitting.
   const seen = new Set();
   for (const s of onboardingSteps) for (const name of s.on) if (!seen.has(name)) { seen.add(name); events.on(name, () => check()); }
+  events.on('services:changed', () => { if (state.active && !state.finished) renderStep(); });
   events.on('tool:changed', () => { if (state.active && !state.finished) renderStep(); });
   events.on('game:ready', () => start());
 
@@ -203,7 +242,7 @@ export function createOnboarding(hud) {
     ringT += dt || 0;
     if (ringT < 0.12) return;
     ringT = 0;
-    check();
+    check(true);
     if (state.finished) return;
     const s = onboardingSteps[state.i];
     const t = s && s.target ? s.target(hud) : null;
