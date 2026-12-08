@@ -24,7 +24,7 @@ const SERVICE_BLOCKS = {
   water: { x: 120, z: -200, yaw: 180 * DEG2RAD, cam: { yaw: 196, pitch: 26, dist: 92 } },
 };
 const OUTSKIRTS = {
-  wind: { x: 40, z: 260, yaw: Math.PI },
+  wind: { x: 40, z: 266, yaw: Math.PI },
   power: { x: 308, z: -40, yaw: -90 * DEG2RAD },
   sewage: { x: -306, z: -60, yaw: 90 * DEG2RAD },
   garbage: { x: -312, z: 140, yaw: 90 * DEG2RAD },
@@ -149,7 +149,7 @@ export async function showcase(ctx) {
   P.simulation_downtown = { target: { x: -30, z: 30 }, distance: 235, yaw: 34 * DEG2RAD, pitch: 21 * DEG2RAD };
   P.simulation_infoview = { target: { x: 0, z: 20 }, distance: 780, yaw: 0.32, pitch: 64 * DEG2RAD };
   P.simulation_water = site('water', { dz: 4 });
-  P.simulation_wind = { target: { x: 39, z: 258 }, distance: 49, yaw: -148 * DEG2RAD, pitch: 36 * DEG2RAD };
+  P.simulation_wind = { target: { x: 39, z: 264 }, distance: 55, yaw: -148 * DEG2RAD, pitch: 36 * DEG2RAD };
   P.simulation_clinic = site('health', { dx: 6 });
   P.simulation_school = site('education', { dx: -6 });
   P.simulation_police = site('police', { dx: 6 });
@@ -184,7 +184,7 @@ export async function showcase(ctx) {
     }
   }
 
-  // Leave the game in the neutral 'select' tool with nothing selected: placing eight services
+  // Leave the game in the neutral 'select' tool with nothing selected: placing the services
   // leaves the tools overlay holding a placement ghost, which draws a dashed outline across the
   // fire-house apron in every screenshot (see docs/requests/simulation.md).
   if (events.listenerCount('tool:select')) events.emit('tool:select', 'select', {});
