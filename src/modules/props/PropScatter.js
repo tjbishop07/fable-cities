@@ -267,8 +267,9 @@ export class PropScatter {
 
     for (const drive of world.services?.driveways || []) {
       // Reserve both the sidewalk and the parking lane. Adjacent driveways may overlap.
-      for (const channel of ['k', 'p']) {
-        const key = `${drive.segmentId}:${drive.side}:${channel}`;
+      const sides = drive.side === 0 ? [-1, 1] : [drive.side];
+      for (const side of sides) for (const channel of ['k', 'p']) {
+        const key = `${drive.segmentId}:${side}:${channel}`;
         if (!this.slots.has(key)) this.slots.set(key, []);
         this.slots.get(key).push([drive.s - drive.halfWidth, drive.s + drive.halfWidth]);
       }

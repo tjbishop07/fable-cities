@@ -1,3 +1,5 @@
+import { drivewayOpening } from './roadLamps.js';
+
 /** Space around the building envelope for the landscaped pad, kerbs and paved aprons. */
 const siteMargins = {
   wind: [4, 5], water: [5, 8], sewage: [5, 9], garbage: [5, 9], power: [7, 11],
@@ -15,24 +17,49 @@ const ROAD_CLEARANCE = 3;
 /** Face local +Z toward the street. Within a zoning cell of the frontage, seat the whole site beside it. */
 export function roadsideSite(def, cursor, roads, offset, cellSize = 8) {
   const site = serviceSite(def, cursor.x, cursor.z, offset);
-  const hit = roads?.nearest?.(site.x, site.z, 90, def.network ? carriesUtilities : undefined);
+  const hit = roads?.nearest?.(site.x, site.z, 90, carriesUtilities);
   if (!hit?.tangent || !hit.point) return site;
   const { point, tangent, segment } = hit;
   const dx = site.x - point.x, dz = site.z - point.z;
-  const lateral = -dx * tangent.z + dz * tangent.x;
-  const side = Math.sign(lateral) || 1;
-  const nx = -tangent.z * side, nz = tangent.x * side;
+  const distance = Math.hypot(dx, dz);
+  if (!distance) return site;
+  // At a free end the nearest point is the centre of the rounded cap. Its outward
+  // normal points at the cursor, including for a site directly in line with the road.
+  const end = deadEndAt(roads, hit);
+  let nx = dx / distance, nz = dz / distance;
+  const side = Math.sign(-dx * tangent.z + dz * tangent.x) || 1;
+  if (!end) {
+    nx = -tangent.z * side;
+    nz = tangent.x * side;
+  }
   site.yaw = Math.atan2(-nx, -nz) + offset;
   const halfRoad = segment.width / 2;
   const extent = (site.w * Math.abs(Math.sin(offset)) + site.d * Math.abs(Math.cos(offset))) / 2;
   const target = halfRoad + extent + ROAD_CLEARANCE + 2;
-  // Pavement clicks stay blocked. Beyond a dead end, preserve the player's position along the road.
-  if (Math.abs(lateral) > halfRoad && Math.abs(lateral) <= target + cellSize
-      && Math.abs(dx * tangent.x + dz * tangent.z) <= 1) {
+  if (distance > halfRoad && distance <= target + cellSize
+      && (end || Math.abs(dx * tangent.x + dz * tangent.z) <= 1)) {
     site.x = point.x + nx * target;
     site.z = point.z + nz * target;
+    if (!end && offset === 0 && def.network && roads.sampleEdge) {
+      // Snap a utility's gate beside a street lamp, so its short driveway can run straight.
+      const gate = utilityEntrance(def);
+      const station = hit.t * segment.length - side * gate.x;
+      const opening = drivewayOpening(segment, side, station, gate.w / 2 + 0.4, roads.types?.[segment.type]?.definition?.lamps);
+      if (opening && Math.abs(opening.s - station) > 0.01 && Math.abs(opening.s - station) <= cellSize) {
+        const edge = roads.sampleEdge(segment.id, (opening.s + side * gate.x) / segment.length, side);
+        site.x = edge.x + edge.nx * (target - halfRoad);
+        site.z = edge.z + edge.nz * (target - halfRoad);
+        site.yaw = Math.atan2(-edge.nx, -edge.nz);
+      }
+    }
   }
   return site;
+}
+
+export function deadEndAt(roads, hit) {
+  const id = hit.t === 0 ? hit.segment.a : hit.t === 1 ? hit.segment.b : null;
+  const node = id == null ? null : roads.getNode?.(id);
+  return node?.junction?.kind === 'dead' ? node : null;
 }
 
 /** Test the entire rotated lot against the width of every nearby road, including curves and end caps. */
