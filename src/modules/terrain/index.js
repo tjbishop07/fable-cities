@@ -119,6 +119,11 @@ export async function init(ctx) {
   const matOpts = { albedoArray: layers.albedo, normalArray: layers.normal, controlTex, control2Tex, normalTex, noiseTex, shoreTex, shoreN: hm.N, spacing: hm.spacing, half, size: world.size, waterLevel: hm.waterLevel, globalUniforms: engine.globalUniforms };
   const material = createTerrainMaterial(matOpts);
   const horizonMaterial = createTerrainMaterial({ ...matOpts, horizon: true });
+  if (ridge) {
+    // The taller trial summits retain snow above their exposed shoulders.
+    material.userData.uniforms.uSnowLine.value = 254;
+    horizonMaterial.userData.uniforms.uSnowLine.value = 254;
+  }
   engine.registerMaterial(material);
   engine.registerMaterial(horizonMaterial);
   const tC = performance.now();
