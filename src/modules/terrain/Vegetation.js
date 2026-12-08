@@ -594,9 +594,7 @@ export class Vegetation {
     this.layerReflected = engine.LAYER_REFLECTED != null ? engine.LAYER_REFLECTED : 3;
   }
 
-  build() {
-    const rng = makeRng(hash2(this.seed, 777));
-    const renderer = this.renderer;
+  _classicDefinitions() {
     // three broadleaf palettes (warm oak, pale birch/ash, deep maple) and two conifer palettes
     const leafOak = makeBroadleafCardTexture(512, hash2(this.seed, 1), 96, 0.26, 0.33);
     const leafBirch = makeBroadleafCardTexture(512, hash2(this.seed, 2), 79, 0.30, 0.30);
@@ -604,7 +602,7 @@ export class Vegetation {
     const leafSpruce = makeConiferCardTexture(512, hash2(this.seed, 3), 126, 0.19);
     const leafPine = makeConiferCardTexture(512, hash2(this.seed, 4), 108, 0.22);
     // kinds = species × shape variant. `species` 0 oak/maple (mid green), 1 birch/ash (pale), 2 conifer
-    const defs = [
+    return [
       { name: 'oak-a', species: 0, variant: 0, build: buildBroadleaf, leafMap: leafOak, bark: this.bark.oak, tint: [0.66, 0.70, 0.58] },
       { name: 'oak-b', species: 0, variant: 1, build: buildBroadleaf, leafMap: leafMaple, bark: this.bark.oak, tint: [0.60, 0.67, 0.55] },
       { name: 'oak-c', species: 0, variant: 2, build: buildBroadleaf, leafMap: leafOak, bark: this.bark.oak, tint: [0.65, 0.71, 0.57] },
@@ -615,10 +613,33 @@ export class Vegetation {
       { name: 'spruce-b', species: 2, variant: 1, build: buildConifer, leafMap: leafSpruce, bark: this.bark.fir, tint: [0.41, 0.49, 0.42] },
       { name: 'pine-c', species: 2, variant: 2, build: buildConifer, leafMap: leafPine, bark: this.bark.fir, tint: [0.52, 0.57, 0.42] },
     ];
+  }
+
+  build(ezTrees = null, style = 'classic') {
+    if (style === 'off') {
+      this.trees = [];
+      this.cell = 32;
+      this.grid = new Map();
+      this._createInstancedMeshes();
+      this._buildUndergrowth();
+      return this;
+    }
+    const rng = makeRng(hash2(this.seed, 777));
+    const renderer = this.renderer;
+    const defs = ezTrees ? [
+      { name: 'spreadingAsh', species: 0, height: 11, leafMap: { map: ezTrees.ash }, bark: this.bark.oak, tint: [0.92, 0.89, 0.78] },
+      { name: 'ash', species: 1, height: 12, leafMap: { map: ezTrees.ash }, bark: this.bark.oak, tint: [0.86, 0.91, 0.82] },
+      { name: 'pine', species: 2, height: 15, leafMap: { map: ezTrees.pine }, bark: this.bark.fir, tint: [0.71, 0.77, 0.69] },
+    ] : this._classicDefinitions();
     defs.forEach((def, ki) => {
       const shapeSeed = hash2(this.seed, 1000 + ki * 7);
-      const lod0 = def.build(makeRng(shapeSeed), 0, def.variant);
-      const lod1 = def.build(makeRng(shapeSeed), 1, def.variant);
+      const buildLevel = (detail) => {
+        if (!ezTrees) return def.build(makeRng(shapeSeed), detail, def.variant);
+        const parts = ezTrees.geometry(def.name, detail, def.height);
+        return { ...parts, ...measure([parts.trunk, parts.foliage]) };
+      };
+      const lod0 = buildLevel(0);
+      const lod1 = buildLevel(1);
       const imp = bakeImpostor(renderer, { ...lod0, barkMap: def.bark.map || null, leafMap: def.leafMap.map, leafTint: new THREE.Color(...def.tint).multiplyScalar(0.88) }, 256);
       const leafMat = makeLeafMaterial(def.leafMap, def.tint, this.windUniforms, this.engine, def.species === 2 ? 0.30 : 0.62, def.species === 2 ? 0.62 : 0.40);
       const barkMat = makeBarkMaterial(def.bark, this.windUniforms, this.engine);
@@ -1154,7 +1175,7 @@ diffuseColor.rgb *= mix(0.84, 1.0, smoothstep(0.0, 0.3, vCardY));`)
     for (const kd of this.kinds) {
       kd.lod0.trunk.dispose(); kd.lod0.foliage.dispose(); kd.lod1.trunk.dispose(); kd.lod1.foliage.dispose(); kd.impGeo.dispose();
       kd.leafMat.dispose(); kd.barkMat.dispose(); kd.impMat.dispose();
-      if (kd.def.leafMap) { kd.def.leafMap.map.dispose(); if (kd.def.leafMap.normalMap) kd.def.leafMap.normalMap.dispose(); }
+      if (kd.def.build) { kd.def.leafMap.map.dispose(); if (kd.def.leafMap.normalMap) kd.def.leafMap.normalMap.dispose(); }
       kd.imp.albedoRT.dispose(); kd.imp.normalRT.dispose();
     }
     if (this.grass) { this.grass.mesh.geometry.dispose(); if (this.grass.mesh.material.map) this.grass.mesh.material.map.dispose(); this.grass.mesh.material.dispose(); }

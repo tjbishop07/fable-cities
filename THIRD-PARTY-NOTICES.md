@@ -30,6 +30,10 @@ under Apache-2.0 — https://github.com/google/draco
 
 ## Assets
 
-All bundled textures, HDRIs and models are CC0 (public domain). Sources are listed in
+The EZ-Tree trial includes three meshes generated from Daniel Greenheck’s ash and pine presets
+and resized versions of his leaf textures. See [EZ-Tree](https://github.com/dgreenheck/ez-tree)
+and the included MIT notice at `public/assets/trees/ez-tree/LICENSE.txt`.
+
+The other bundled textures, HDRIs and models are CC0 (public domain). Sources are listed in
 `public/assets/CREDITS.md`. Kenney's vehicle models ship their own licence at
 `public/assets/simulation/models/KENNEY_LICENSE.txt`.

@@ -1,6 +1,8 @@
 # Asset credits
 
-All third-party assets in this project are CC0 (public domain). Sources are appended below automatically by the fetch tools.
+EZ-Tree ash and pine models and leaf textures © 2024 Daniel Greenheck (MIT). The models were baked from the ash and pine presets at revision `dcf309b`; the foliage textures were adapted from revision `75b02ff`. [Source](https://github.com/dgreenheck/ez-tree) · [License](trees/ez-tree/LICENSE.txt)
+
+The following assets are CC0 (public domain). Sources are appended by the fetch tools.
 
 - ambientCG: Concrete034 — CC0 — https://ambientcg.com/view?id=Concrete034
 - ambientCG: Gravel022 — CC0 — https://ambientcg.com/view?id=Gravel022
