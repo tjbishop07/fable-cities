@@ -6,6 +6,7 @@
  *   ?cam=city      camera preset (aerial | city | street | skyline | closeup or a demo-defined preset)
  *   ?quality=high  low | medium | high | ultra
  *   ?trees=ez       EZ-Tree preview (classic | ez | off)
+ *   ?ridge=alpine   Northern mountain preview (classic | alpine | flagstaff)
  *   ?paused=1      start with simulation paused
  *   ?focus=a,b     only load the listed modules (for isolated development)
  *   ?weather=clear clear | cloudy | rain | fog | snow

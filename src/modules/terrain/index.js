@@ -7,6 +7,7 @@
 import * as THREE from 'three';
 import { serviceSite } from '../../shared/serviceSite.js';
 import { Heightmap } from './Heightmap.js';
+import { loadMountainRidge } from './MountainRidge.js';
 import { makeGroundControl } from './GroundControl.js';
 import { loadLayerArrays, makeNoiseTexture, makeWaterNormalTexture } from './textures.js';
 import { createTerrainMaterial } from './TerrainMaterial.js';
@@ -36,7 +37,8 @@ export async function init(ctx) {
   ]);
 
   // --- heightmap & shared ground rules ---
-  const hm = new Heightmap({ size: world.size, spacing: 2, seed: world.seed }).generate();
+  const ridge = await loadMountainRidge(ctx.config.get('ridge'));
+  const hm = new Heightmap({ size: world.size, spacing: 2, seed: world.seed, ridge }).generate();
   const half = hm.half;
   const ground = makeGroundControl(hm, world.seed);
   const { controlAt, forestMask } = ground;

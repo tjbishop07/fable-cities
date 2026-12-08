@@ -125,6 +125,15 @@ export function registerPresets(ctx, g) {
   // ---- the eight the press kit asks for --------------------------------------------------------
   const P = {};
 
+  if (ctx.config.get('ridge') && ctx.config.showcase?.includes('terrain')) {
+    const junction = crossing(0, CORE_V - 200, 290, 12);
+    if (junction) {
+      const eye = { x: junction.x, y: junction.y + 8, z: junction.z };
+      const northRange = { x: 0.43 * world.half - eye.x, z: -1.24 * world.half - eye.z };
+      P.ridge_city = fromEye(eye, northRange, 85, 6 * DEG2RAD, 16.2);
+    }
+  }
+
   // Golden hour over the mid-rise ring into the tower cluster, sea and horizon closing the frame.
   P.downtown_golden = {
     target: T(20, CORE_V - 30, 34), distance: 640,

@@ -11,14 +11,15 @@
  */
 import { SimplexNoise } from '../../shared/noise.js';
 import { clamp, smoothstep, lerp } from '../../shared/math.js';
+import { loadMountainRidge } from '../terrain/MountainRidge.js';
 
 /**
  * @returns {Promise<{ sample(x,z,lod):number, waterLevel:number, real:boolean }>}
  */
-export async function makeHeightSource(seed) {
+export async function makeHeightSource(seed, ridgeStyle = new URLSearchParams(globalThis.location?.search).get('ridge')) {
   try {
     const mod = await import('../terrain/Heightmap.js');
-    const hm = new mod.Heightmap({ size: 2048, spacing: 2, seed: seed >>> 0 });
+    const hm = new mod.Heightmap({ size: 2048, spacing: 2, seed: seed >>> 0, ridge: await loadMountainRidge(ridgeStyle) });
     const probe = hm.sampleGen(0, 0, 1);
     if (Number.isFinite(probe)) {
       return {
