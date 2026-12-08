@@ -7,6 +7,7 @@
 import * as THREE from 'three';
 import { serviceSite } from '../../shared/serviceSite.js';
 import { Heightmap } from './Heightmap.js';
+import { loadMountainRidge } from './MountainRidge.js';
 import { makeGroundControl } from './GroundControl.js';
 import { loadLayerArrays, makeNoiseTexture, makeWaterNormalTexture } from './textures.js';
 import { createTerrainMaterial } from './TerrainMaterial.js';
@@ -36,7 +37,8 @@ export async function init(ctx) {
   ]);
 
   // --- heightmap & shared ground rules ---
-  const hm = new Heightmap({ size: world.size, spacing: 2, seed: world.seed }).generate();
+  const ridge = await loadMountainRidge(ctx.config.get('ridge'));
+  const hm = new Heightmap({ size: world.size, spacing: 2, seed: world.seed, ridge }).generate();
   const half = hm.half;
   const ground = makeGroundControl(hm, world.seed);
   const { controlAt, forestMask } = ground;
@@ -117,6 +119,11 @@ export async function init(ctx) {
   const matOpts = { albedoArray: layers.albedo, normalArray: layers.normal, controlTex, control2Tex, normalTex, noiseTex, shoreTex, shoreN: hm.N, spacing: hm.spacing, half, size: world.size, waterLevel: hm.waterLevel, globalUniforms: engine.globalUniforms };
   const material = createTerrainMaterial(matOpts);
   const horizonMaterial = createTerrainMaterial({ ...matOpts, horizon: true });
+  if (ridge) {
+    // The taller trial summits retain snow above their exposed shoulders.
+    material.userData.uniforms.uSnowLine.value = 254;
+    horizonMaterial.userData.uniforms.uSnowLine.value = 254;
+  }
   engine.registerMaterial(material);
   engine.registerMaterial(horizonMaterial);
   const tC = performance.now();

@@ -46,6 +46,9 @@ export async function showcase(ctx) {
   presets.terrain_mountain = { target: { x: peak.x, z: peak.z + 120 }, distance: 760, yaw: 12 * DEG2RAD, pitch: 17 * DEG2RAD };
   // looking north across the map edge onto the horizon ring (seam / mountain range check)
   presets.terrain_horizon = { target: { x: 200, z: -900 }, distance: 900, yaw: 0, pitch: 12 * DEG2RAD };
+  // Fixed valley-floor targets keep framing identical as the skyline changes between ridge styles.
+  presets.ridge_city = { target: { x: 205, z: 110 }, distance: 330, yaw: -7 * DEG2RAD, pitch: 9 * DEG2RAD };
+  presets.ridge_foothills = { target: { x: 290, z: -120 }, distance: 750, yaw: -5 * DEG2RAD, pitch: 6 * DEG2RAD };
   presets.terrain_aerial = { target: { x: 0, z: 0 }, distance: 2300, yaw: 20 * DEG2RAD, pitch: 55 * DEG2RAD };
   presets.terrain_valley = { target: { x: 60, z: 120 }, distance: 700, yaw: -35 * DEG2RAD, pitch: 30 * DEG2RAD };
 }

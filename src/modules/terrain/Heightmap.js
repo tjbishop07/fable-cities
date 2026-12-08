@@ -13,16 +13,18 @@
  */
 import { SimplexNoise } from '../../shared/noise.js';
 import { clamp, smoothstep, lerp } from '../../shared/math.js';
+import { blendMountainRidge } from './MountainRidge.js';
 
 export const WATER_LEVEL = 0;
 
 export class Heightmap {
-  constructor({ size = 2048, spacing = 2, seed = 1337 } = {}) {
+  constructor({ size = 2048, spacing = 2, seed = 1337, ridge = null } = {}) {
     this.size = size;
     this.half = size / 2;
     this.spacing = spacing;
     this.N = Math.round(size / spacing) + 1;
     this.seed = seed;
+    this.ridge = ridge;
     this.waterLevel = WATER_LEVEL;
     this.data = new Float32Array(this.N * this.N);
     this.minH = 0;
@@ -168,9 +170,10 @@ export class Heightmap {
     const w = this.riverHalfWidth(z) * (1 + 0.9 * smoothstep(-420, 60, dc)); // estuary widens
     const floodH = 4.6 + 1.4 * mid + 0.25 * hi + 1.2 * roll - 0.5 * f.gully;   // floodplain height (faintly rolling, old drainage swales)
     const floodBlend = smoothstep(260, 90, d);                 // 1 near river, 0 far away
-    mount *= smoothstep(120, 460, d) * smoothstep(-80, -520, dc);
+    const riverAndCoastMask = smoothstep(120, 460, d) * smoothstep(-80, -520, dc);
+    mount *= riverAndCoastMask;
     h = lerp(h, floodH, floodBlend);
-    h += mount * mh;
+    h += this.ridge ? blendMountainRidge(this.ridge, x, z, this.half, mount * mh, riverAndCoastMask) : mount * mh;
 
     // --- coastal plain & beach (south) ----------------------------------------------------
     const coastalPlain = smoothstep(-460, -140, dc);           // lowers land towards the coast

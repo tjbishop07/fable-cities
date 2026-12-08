@@ -30,6 +30,13 @@ under Apache-2.0 — https://github.com/google/draco
 
 ## Assets
 
+The optional Flagstaff ridge uses U.S. Geological Survey elevation data via Mapzen/Terrarium
+([source tile](https://s3.amazonaws.com/elevation-tiles-prod/terrarium/10/194/404.png),
+[attribution](https://github.com/tilezen/joerd/blob/master/docs/attribution.md)). The sample
+is a north-up 129 × 129 crop starting at pixel (28, 44), with elevations from 2,240 to
+3,820 meters normalized and scaled for the game. The alpine ridge was baked using the
+Three.js r185 TerrainGenerator add-on. Both grids store unsigned 16-bit little-endian samples.
+
 The EZ-Tree trial includes three meshes generated from Daniel Greenheck’s ash and pine presets
 and resized versions of his leaf textures. See [EZ-Tree](https://github.com/dgreenheck/ez-tree)
 and the included MIT notice at `public/assets/trees/ez-tree/LICENSE.txt`.
