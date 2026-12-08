@@ -58,18 +58,24 @@ export function createServiceTool(env) {
     const site = staged ? serviceSite(d, cursor.x, cursor.z, staged.yaw ?? liveSite(cursor).yaw) : liveSite(cursor);
     const { x, z, yaw } = site;
     const a = api();
-    let ok = true, reason = null;
+    let ok = true, reason = null, gate = null;
     if (staged && staged.invalid != null) { ok = !staged.invalid; reason = staged.reason || 'blocked'; }
     else if (a && typeof a.canPlace === 'function') {
       const res = a.canPlace(type, x, z, { yaw });
       ok = !!(res && res.ok);
       reason = res && res.reason;
+      gate = res?.frontage;
     }
     const svcCol = colorOf(d);
     const hi = ok ? PAL.goodHi : PAL.badHi;
     // Overlay shapes rotate in XZ, opposite to the building mesh's rotation about +Y.
     const box = { ...site, yaw: -yaw, height: d.height, y: groundY(x, z) };
 
+    if (gate && ok) {
+      const { edgeX, edgeZ } = gate;
+      vec.polyline([{ x, y: groundY(x, z) + 0.5, z }, { x: edgeX, y: groundY(edgeX, edgeZ) + 0.5, z: edgeZ }],
+        { color: svcCol, width: 3, alpha: 1, glow: 1.3 });
+    }
     // coverage
     if (d.radius) {
       disc(env, x, z, d.radius, svcCol, ok ? 0.9 : 0.5);
@@ -89,12 +95,13 @@ export function createServiceTool(env) {
       { x: bx.x + c * 3, y: groundY(bx.x + c * 3, bx.z - s * 3), z: bx.z - s * 3 },
     ], { color: hi, width: 2.6, alpha: 0.9, glow: 1.2 });
 
+    const connection = gate ? 'Road connected' : 'Offline · point the entrance toward a road';
     const chip = env.nextChip();
     chip.set({
       value: ok ? fmtMoney(d.cost) : 'Blocked',
       title: d.name || type,
-      sub: ok ? `${Math.round(d.radius || 0)} m coverage · < > to rotate` : reason || 'cannot build here',
-      tone: ok ? 'good' : 'bad',
+      sub: ok ? (d.network ? connection : `${Math.round(d.radius || 0)} m coverage · < > to rotate`) : reason || 'cannot build here',
+      tone: !ok ? 'bad' : d.network && !gate ? 'warn' : 'good',
     });
     chip.place(x, groundY(x, z) + (d.height || 10) + 6, z);
   }

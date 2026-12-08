@@ -356,6 +356,7 @@ function reconcile(lots) {
     if (!lot) { dead.push(e.b.id); continue; }
     if (lot.type !== e.b.type || Math.abs(lot.w - e.b.w) > 0.6 || Math.abs(lot.d - e.b.d) > 0.6 || Math.hypot(lot.x - e.b.x, lot.z - e.b.z) > 0.8) { dead.push(e.b.id); continue; }
     if (e.lot !== lot) { e.lot = lot; byLot.set(lot.id, e); }
+    e.b.roadSegmentId = lot.roadSegmentId ?? null;
     lot.buildingId = e.b.id;
   }
   for (const id of dead) remove(id);
@@ -550,7 +551,7 @@ function infoValue(b) {
     default: {
       const svc = w.services && w.services.api;
       if (svc && typeof svc.coverageAt === 'function') {
-        try { const c = svc.coverageAt(b.x, b.z, infoView); if (Number.isFinite(c)) return c; } catch (err) { /* view not a service */ }
+        try { const c = svc.coverageAt(b.x, b.z, infoView, b.roadSegmentId); if (Number.isFinite(c)) return c; } catch (err) { /* view not a service */ }
       }
       return null;
     }
@@ -667,6 +668,9 @@ export async function init(ctx) {
     const id = p && p.kind === 'building' ? p.id : null;
     selectedId = id;
     renderer.setSelection(id != null && entries.has(id) ? entries.get(id).b : null);
+  }));
+  offs.push(events.on('services:changed', () => {
+    if (infoView === 'water' || infoView === 'power') refreshInfo();
   }));
   offs.push(events.on('infoview:changed', (p) => setInfoView(p && p.view ? p.view : null, !p || p.buildings !== false)));
   offs.push(events.on('terrain:ready', () => {

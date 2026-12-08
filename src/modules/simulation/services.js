@@ -1,20 +1,22 @@
 /**
  * City services model — power, water, sewage, garbage, police, fire, health, education.
  *
- * Service buildings are placed with `place(type, x, z)`. Each one radiates coverage on a
+ * Service buildings are placed with `place(type, x, z)`. Water and electricity follow roads. Other services radiate coverage on a
  * 16 m grid; `coverageAt(x, z, type)` returns 0..1. Capacity strain (more people than the
  * buildings can serve) scales the coverage of that type down so a single clinic cannot
  * serve a metropolis. Pure logic — the visuals live in visuals.js.
  */
 import { clamp01, smoothstep } from '../../shared/math.js';
 
+import { utilityFrontage } from './driveway.js';
+import { RoadUtilities, ROAD_UTILITIES } from './roadUtilities.js';
 import { SERVICE_TYPES } from '../../shared/infrastructure.js';
 
 import { serviceSite, siteTouchesRoad } from '../../shared/serviceSite.js';
 import { obbCorners, lotsOverlap } from '../../shared/footprints.js';
 
 export { SERVICE_TYPES };
-export const SERVICE_IDS = Object.keys(SERVICE_TYPES);
+export const SERVICE_IDS = [...new Set(Object.values(SERVICE_TYPES).map(def => def.network || def.id))];
 export const UTILITY_IDS = ['power', 'water', 'sewage', 'garbage'];
 
 /** Coverage falloff: full strength inside 70 % of the radius, fading to 0 at the radius. */
@@ -48,18 +50,32 @@ export class ServicesModel {
     this.infoView = null;
     this._listeners = new Set();
 
+    this.network = new RoadUtilities(world);
+    this._offRoads = events.on('roads:changed', (edit) => {
+      if (!this.list.some(b => SERVICE_TYPES[b.type].network)) return;
+      this.refreshUtilities();
+      this._bump('utilities:changed');
+      // Start the confirmation at the new road, including when it hooks up a previously offline site.
+      const seg = edit?.added?.map(id => world.roads.segments.get(id)).find(s =>
+        s && ROAD_UTILITIES.some(type => this.network.byRoad.get(s.id)?.capacity[type]));
+      if (seg) {
+        const { x, z } = seg.points[Math.floor(seg.points.length / 2)];
+        const type = ROAD_UTILITIES.find(t => this.network.byRoad.get(seg.id).capacity[t]);
+        events.emit('utility:connected', { type, source: { x, z, roadSegmentId: seg.id } });
+      }
+    });
     const self = this;
     this.api = {
       types: SERVICE_TYPES,
-      ids: SERVICE_IDS,
+      ids: Object.keys(SERVICE_TYPES),
       get list() { return self.list; },
       /** reason of the last failed place() */
       get lastError() { return self.lastError || null; },
       place: (type, x, z, opts) => self.place(type, x, z, opts),
       remove: (id) => self.remove(id),
       canPlace: (type, x, z, opts) => self.canPlace(type, x, z, opts),
-      coverageAt: (x, z, type) => self.coverageAt(x, z, type),
-      rawCoverageAt: (x, z, type) => self.rawCoverageAt(x, z, type),
+      coverageAt: (x, z, type, roadId) => self.coverageAt(x, z, type, roadId),
+      rawCoverageAt: (x, z, type, roadId) => self.rawCoverageAt(x, z, type, roadId),
       get: (id) => self._byId.get(id) || null,
       at: (x, z) => self.at(x, z),
       inRadius: (x, z, r) => self.list.filter((b) => (b.x - x) ** 2 + (b.z - z) ** 2 <= r * r),
@@ -67,11 +83,15 @@ export class ServicesModel {
       /** Info-view overlay (visuals.js implements it): 'power' | … | 'all' | null */
       setInfoView: (type) => self.setInfoView(type),
       getInfoView: () => self.infoView,
-      grid: (type) => self.grids[type] || null,
+      grid: (type) => self.coverageGrid(type),
+      sameRoadNetwork: (a, b) => self.network.byRoad.has(a) && self.network.byRoad.get(a) === self.network.byRoad.get(b),
+      roadSupply: (id, type) => self.network.byRoad.get(id)?.supply[type] || 0,
       gridInfo: () => ({ res: self.res, n: self.n, half: self.world.half }),
       onChange: (fn) => { self._listeners.add(fn); return () => self._listeners.delete(fn); },
     };
   }
+
+  dispose() { this._offRoads(); }
 
   /** Resolve loose type names ('Police', 'fire-station', 'school') to a service id. */
   resolveType(type) {
@@ -114,7 +134,8 @@ export class ServicesModel {
         if (lotsOverlap(site, lot, 0)) return { ok: false, reason: 'overlaps zoned land' };
       }
     }
-    return { ok: true, type: id, def, site };
+    const frontage = def.network ? utilityFrontage(world.roads?.api, def, x, z, site.yaw) : null;
+    return { ok: true, type: id, def, site, frontage };
   }
 
   /**
@@ -153,8 +174,10 @@ export class ServicesModel {
     if (!opts.free) this.economy.money -= def.cost;
     this.list.push(rec);
     this._byId.set(rec.id, rec);
-    this._rasterise(def.id);
+    if (def.network) this.refreshUtilities();
+    else this._rasterise(def.id);
     this._bump('service:added', rec);
+    if (def.network && rec.roadSegmentId && !opts.silent) this.events.emit('utility:connected', { type: def.network, source: rec });
     return rec;
   }
 
@@ -163,7 +186,8 @@ export class ServicesModel {
     if (!rec) return false;
     this.list.splice(this.list.indexOf(rec), 1);
     this._byId.delete(id);
-    this._rasterise(rec.type);
+    if (SERVICE_TYPES[rec.type].network) this.refreshUtilities();
+    else this._rasterise(rec.type);
     this._bump('service:removed', rec);
     return true;
   }
@@ -179,6 +203,24 @@ export class ServicesModel {
     this.events.emit(evt, rec);
     this.events.emit('services:changed', { version: this.version });
     for (const fn of this._listeners) fn(evt, rec);
+  }
+
+  refreshUtilities() {
+    this.network.rebuild(this.list);
+    for (const type of ROAD_UTILITIES) {
+      this.counts[type] = this.list.filter(b => SERVICE_TYPES[b.type].network === type).length;
+      this.capacity[type] = this.network.islands.reduce((sum, island) => sum + island.capacity[type], 0);
+      if (!this.demandServed[type]) this.strain[type] = Number(this.capacity[type] > 0);
+    }
+    for (const b of this.list) {
+      const type = SERVICE_TYPES[b.type].network;
+      if (type) b.efficiency = (this.network.efficiency ?? 1) * (this.network.byRoad.get(b.roadSegmentId)?.supply[type] || 0);
+    }
+  }
+
+  coverageGrid(type, effective = false) {
+    if (ROAD_UTILITIES.includes(type)) return this.network.grid(type, this.n, this.res, effective);
+    return this.grids[type] || null;
   }
 
   /** Re-rasterise the coverage grid of one service type. */
@@ -213,9 +255,13 @@ export class ServicesModel {
     this.capacity[type] = cap;
   }
 
-  /** Coverage before capacity strain, bilinear-sampled. */
-  rawCoverageAt(x, z, type) {
-    const g = this.grids[type];
+  /** A known frontage is authoritative. Area services use a bilinear sample. */
+  rawCoverageAt(x, z, type, roadId) {
+    if (ROAD_UTILITIES.includes(type)) return Number(!!this.network.islandAt(x, z, roadId)?.capacity[type]);
+    return this.sampleGrid(this.grids[type], x, z);
+  }
+
+  sampleGrid(g, x, z) {
     if (!g) return 0;
     const { n, res } = this;
     const half = this.world.half;
@@ -229,15 +275,15 @@ export class ServicesModel {
   }
 
   /** Effective coverage 0..1 (raw × strain). With no type → object of all types. */
-  coverageAt(x, z, type) {
+  coverageAt(x, z, type, roadId) {
     if (type) {
       const id = this.resolveType(type);
       if (!id) return 0;
+      const network = SERVICE_TYPES[id].network;
+      if (network) return this.network.islandAt(x, z, roadId)?.supply[network] || 0;
       return clamp01(this.rawCoverageAt(x, z, id) * this.strain[id]);
     }
-    const out = {};
-    for (const id of SERVICE_IDS) out[id] = clamp01(this.rawCoverageAt(x, z, id) * this.strain[id]);
-    return out;
+    return Object.fromEntries(SERVICE_IDS.map(id => [id, this.coverageAt(x, z, id, roadId)]));
   }
 
   /**
@@ -251,7 +297,20 @@ export class ServicesModel {
       this.demandServed[id] = demand;
       this.strain[id] = cap <= 0 ? 0 : demand <= 0 ? 1 : Math.min(1, cap / demand);
     }
-    for (const b of this.list) b.efficiency = efficiency * this.strain[b.type];
+    this.network.balance(efficiency);
+    for (const type of ROAD_UTILITIES) {
+      let demand = 0, served = 0;
+      for (const island of this.network.islands) {
+        demand += island.demand[type];
+        served += island.demand[type] * island.supply[type];
+      }
+      this.demandServed[type] = demand;
+      this.strain[type] = demand ? served / demand : Number(this.capacity[type] > 0);
+    }
+    for (const b of this.list) {
+      const type = SERVICE_TYPES[b.type].network;
+      b.efficiency = efficiency * (type ? this.network.byRoad.get(b.roadSegmentId)?.supply[type] || 0 : this.strain[b.type]);
+    }
   }
 
   /** Total upkeep of all service buildings per game month (matches economy.period). */
@@ -270,10 +329,11 @@ export class ServicesModel {
   setInfoView(type) {
     const id = type === 'all' || type === 'utilities' || type == null ? type ?? null : this.resolveType(type);
     if (type && !id) return this.infoView;
-    this.infoView = id;
-    this.world.services.infoView = id;
-    this.events.emit('services:infoview', id);
-    return id;
+    const view = SERVICE_TYPES[id]?.network || id;
+    this.infoView = view;
+    this.world.services.infoView = view;
+    this.events.emit('services:infoview', view);
+    return view;
   }
 
   stats() {
@@ -284,7 +344,7 @@ export class ServicesModel {
         capacity: this.capacity[id],
         demand: Math.round(this.demandServed[id]),
         strain: +this.strain[id].toFixed(3),
-        upkeep: this.counts[id] * SERVICE_TYPES[id].upkeep,
+        upkeep: this.list.reduce((sum, b) => sum + ((SERVICE_TYPES[b.type].network || b.type) === id ? b.upkeep : 0), 0),
       };
     }
     return out;

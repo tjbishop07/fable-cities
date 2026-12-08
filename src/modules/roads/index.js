@@ -20,6 +20,8 @@ const offs = [];
 
 // info-view state
 let infoView = null;
+let utilityWave = null;
+const utilityColors = { water: new THREE.Color(0x46caff), power: new THREE.Color(0xffcf45) };
 let selectedRoad = null;
 let infoDirty = false;
 let infoFrame = 0;
@@ -38,7 +40,7 @@ export async function init(ctx) {
     build: (points, typeId = 'local', opts = {}) => network.build(points, typeId, opts),
     remove: (segmentId) => network.remove(segmentId),
     snap: (x, z, radius = 8) => network.snap(x, z, radius),
-    nearest: (x, z, maxDist = 30) => network.nearest(x, z, maxDist),
+    nearest: (x, z, maxDist = 30, accepts) => network.nearest(x, z, maxDist, accepts),
     sampleEdge: (segmentId, t, side = 1) => network.sampleEdge(segmentId, t, side),
     segmentsInRadius: (x, z, r) => network.segmentsInRadius(x, z, r),
     laneGraph: () => network.laneGraph(),
@@ -65,6 +67,11 @@ export async function init(ctx) {
     const id = p && p.kind === 'road' ? p.id : null;
     if (id !== selectedRoad) { selectedRoad = id; infoDirty = true; }
   }));
+  offs.push(events.on('services:changed', () => { infoDirty = true; }));
+  offs.push(events.on('utility:connected', ({ type, source }) => {
+    utilityWave = { type, source, age: 0 };
+    infoDirty = true;
+  }));
   offs.push(events.on('roads:changed', () => { infoDirty = true; }));
 
   await materials.load(assets);
@@ -85,6 +92,16 @@ function refreshInfo() {
       materials.setInfoSlot(seg.slot, trafficColor(load, _c), 0.62);
     }
   }
+  const utility = utilityColors[infoView] ? infoView : !infoView && utilityWave?.type;
+  if (utility) {
+    const services = ctxRef.world.services.api;
+    for (const seg of network.segments.values()) {
+      const supplied = services?.roadSupply(seg.id, utility);
+      if (!supplied) continue;
+      if (!infoView && !services.sameRoadNetwork(seg.id, utilityWave.source.roadSegmentId)) continue;
+      materials.setInfoSlot(seg.slot, utilityColors[utility], infoView ? 0.68 : 0.92);
+    }
+  }
   if (selectedRoad) {
     const seg = network.segments.get(selectedRoad);
     if (seg) materials.setInfoSlot(seg.slot, SELECT_COLOR, 0.5);
@@ -93,8 +110,17 @@ function refreshInfo() {
   infoDirty = false;
 }
 
-export function update() {
+export function update(dt) {
   if (!renderer || !ctxRef) return;
+  const wave = materials.shared.uUtilityWave.value;
+  if (utilityWave) {
+    utilityWave.age += dt;
+    if (utilityWave.age > 3.2 || infoView) { utilityWave = null; wave.w = 0; infoDirty = true; }
+    else {
+      const { source, age } = utilityWave;
+      wave.set(source.x, source.z, 24 + age * 185, Math.min(1, 3.2 - age));
+    }
+  }
   if (renderer.dirty) renderer.flush();
   materials.setNight(ctxRef.world.env.nightFactor || 0);
   // rain: the water film is a clearcoat lobe on top of the tarmac (roughness + albedo are driven inside
@@ -110,5 +136,5 @@ export function dispose() {
   offs.length = 0;
   if (renderer) renderer.dispose();
   if (materials) materials.dispose();
-  network = renderer = materials = null;
+  network = renderer = materials = utilityWave = null;
 }

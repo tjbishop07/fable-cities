@@ -16,7 +16,7 @@ import { makeRng, hashString } from '../../shared/random.js';
 import { smoothstep } from '../../shared/math.js';
 import { SERVICE_TYPES } from './services.js';
 import { serviceSite } from '../../shared/serviceSite.js';
-import { RECIPES, makeBuilder } from './recipes.js';
+import { RECIPES, makeBuilder, turbineRotorGeometry } from './recipes.js';
 import { buildDriveway } from './driveway.js';
 import { buildVehicle } from './vehicles.js';
 import { makeWindowSet, makeSign, makeRollerDoor, makeGarbage, makeHedge, makeLightPool, makeFlag, makeChevron, PANES, WINDOW_ROWS } from './textures.js';
@@ -55,6 +55,7 @@ export class ServiceVisuals {
     ctx.scene.add(this.group);
     this.materials = null;
     this.meshes = new Map();
+    this.rotors = new Map();
     this.smokeIds = [];
     this._dirty = false;
     this._loading = null;
@@ -212,6 +213,11 @@ export class ServiceVisuals {
     const push = (key, geo) => { if (!byKey.has(key)) byKey.set(key, []); byKey.get(key).push(geo); };
     const world = this.ctx.world;
     const smoke = [], driveways = [];
+    for (const [id, rotor] of this.rotors) {
+      if (this.services.api.get(id)) continue;
+      this.group.remove(rotor);
+      this.rotors.delete(id);
+    }
     for (const b of this.services.list) {
       const def = SERVICE_TYPES[b.type];
       const recipe = RECIPES[b.type];
@@ -226,6 +232,20 @@ export class ServiceVisuals {
         if (h < lo) lo = h;
       }
       b.y = y;
+      if (b.type === 'wind') {
+        let rotor = this.rotors.get(b.id);
+        if (!rotor) {
+          this.rotorGeometry ??= turbineRotorGeometry();
+          rotor = new THREE.Mesh(this.rotorGeometry, this.materials.paint_water || this.materials.concrete);
+          rotor.name = 'wind-turbine-rotor';
+          rotor.castShadow = true;
+          rotor.rotation.order = 'YXZ';
+          rotor.rotation.set(0, yaw, (hashString(b.id) % 360) * Math.PI / 180);
+          this.group.add(rotor);
+          this.rotors.set(b.id, rotor);
+        }
+        rotor.position.set(b.x + 2.14 * sn, y + 21.8, b.z + 2.14 * c);
+      }
       const rng = makeRng(hashString(b.id));
       const P = makeBuilder(y - lo, serviceSite(def, b.x, b.z, yaw));
       recipe(P, def, rng);
@@ -321,6 +341,9 @@ export class ServiceVisuals {
       const pool = this.meshes.get('pool');
       if (pool) pool.visible = soft > 0.02;
     }
+    if (!this.ctx.world.time.paused) {
+      for (const rotor of this.rotors.values()) rotor.rotation.z -= dt * 1.1;
+    }
     this.standins.update();
     this.infoView.update(dt);
   }
@@ -334,6 +357,8 @@ export class ServiceVisuals {
     if (fx) for (const id of this.smokeIds) fx.removeSource(id);
     for (const mesh of this.meshes.values()) { this.group.remove(mesh); mesh.geometry.dispose(); }
     this.ctx.scene.remove(this.group);
+    this.rotors.clear();
+    this.rotorGeometry?.dispose();
     this.standins.dispose();
     this.infoView.dispose();
   }

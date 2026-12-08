@@ -22,6 +22,7 @@ import { Gfx } from './gfx.js';
 import { buildDistrictGround } from './DistrictGround.js';
 import { buildLandmarks } from './Landmarks.js';
 import { shapeMotorway, dressMotorway, buildRail, buildPort } from './Infrastructure.js';
+import { roadsideSite } from '../shared/serviceSite.js';
 import { registerPresets } from './presets.js';
 
 // ------------------------------------------------------------------------------------------------
@@ -476,7 +477,11 @@ export async function buildDemoCity(ctx, setLoading) {
       const a = k * 2.399963, r = spread * 1.5 * Math.sqrt(k / Math.max(1, N));
       const c = L(u + Math.cos(a) * r, v + Math.sin(a) * r);
       if (!world.inBounds(c.x, c.z)) continue;
-      if (svc.place(type, c.x, c.z, { free: true, silent: true })) { placed++; return true; }
+      const def = svc.types[type];
+      const site = def.network ? roadsideSite(def, c, world.roads.api, 0, world.cellSize) : c;
+      const options = { free: true, silent: true, yaw: site.yaw || 0 };
+      if (def.network && !svc.canPlace(type, site.x, site.z, options).frontage) continue;
+      if (svc.place(type, site.x, site.z, options)) { placed++; return true; }
     }
     refused++;
     if (config.debug) console.warn(`[demo] service ${type} refused: ${svc.lastError}`);

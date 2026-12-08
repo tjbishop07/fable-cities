@@ -13,6 +13,8 @@ import { RoadNetwork } from '../../roads/RoadNetwork.js';
 import { Heightmap } from '../../terrain/Heightmap.js';
 import { createServiceTool } from '../../tools/servicetool.js';
 import { ZoneGrid } from '../../zoning/ZoneGrid.js';
+import { Economy } from '../economy.js';
+import { onboardingSteps } from '../../ui/onboarding.js';
 import { ServicesModel } from '../services.js';
 
 function newCity() {
@@ -198,4 +200,106 @@ test('placing a tower clears existing sidewalk furniture at the entrance and rem
   servicePavement(world, events, model);
   scatter.scatter();
   assert.ok(kinds.get('bench').items.some(p => p.x === bench.x && p.z === bench.z));
+});
+
+test('road hookups follow a real intersection, disconnect on demolition and ignore a footpath', () => {
+  const { world, network, model } = newCity();
+  const line = (x, z) => ({ x, z });
+  const street = (z) => network.build([line(-110, z), line(110, z)], 'local');
+  street(-45);
+  street(45);
+  const zones = new ZoneGrid(world, new EventBus());
+  zones.rebuild();
+  zones.paintCells(zones.cells.filter(c => c.x > 30 && c.z > 50), 'res-low');
+  const home = zones.lots[0];
+  assert.ok(home);
+  const water = model.place('water', -55, -73, { free: true });
+  const wind = model.place('wind', 35, -67, { free: true });
+  assert.ok(water?.roadSegmentId && wind?.roadSegmentId);
+  const lotCoverage = () => ['water', 'power'].map(type => model.coverageAt(home.x, home.z, type, home.roadSegmentId));
+  assert.deepEqual(lotCoverage(), [0, 0]);
+  assert.equal(model.stats().power.capacity, 1200);
+  const join = (type) => network.build([line(-110, -45), line(-110, 45)], type);
+  join('path');
+  assert.deepEqual(lotCoverage(), [0, 0]);
+  const bridge = () => [...network.segments.values()].find(seg => seg.a !== seg.b && Math.abs(seg.points[0].z - seg.points.at(-1).z) > 70);
+  network.remove(bridge().id);
+  join('local');
+  assert.deepEqual(lotCoverage(), [1, 1]);
+  network.remove(bridge().id);
+  assert.deepEqual(lotCoverage(), [0, 0]);
+  join('avenue');
+  assert.deepEqual(lotCoverage(), [1, 1]);
+  model.remove(wind.id);
+  assert.deepEqual(lotCoverage(), [1, 0]);
+  assert.equal(model.stats().power.capacity, 0);
+});
+
+test('a road built up to an existing entrance brings its utility online immediately', () => {
+  const { network, model } = newCity();
+  const tower = model.place('water', 0, 0, { free: true });
+  assert.equal(tower.roadSegmentId, null);
+  assert.equal(model.stats().water.capacity, 0);
+  network.build([{ x: -100, z: 38 }, { x: 100, z: 38 }], 'local');
+  assert.ok(tower.roadSegmentId);
+  assert.equal(model.api.roadSupply(tower.roadSegmentId, 'water'), 1);
+  assert.equal(model.stats().water.capacity, 6000);
+  network.remove(tower.roadSegmentId);
+  assert.equal(tower.roadSegmentId, null);
+  assert.equal(model.stats().water.capacity, 0);
+});
+
+test('a detached coal plant cannot boost a saturated turbine network', () => {
+  const { network, model } = newCity();
+  for (const z of [-60, 60]) network.build([{ x: -110, z }, { x: 110, z }], 'local');
+  const wind = model.place('wind', -20, -82, { free: true });
+  const coal = model.place('power', -20, 15, { free: true });
+  assert.ok(wind?.roadSegmentId && coal?.roadSegmentId);
+  const island = model.network.byRoad.get(wind.roadSegmentId);
+  island.residents = 2400;
+  model.updateStrain({}, 1);
+  assert.equal(model.api.roadSupply(wind.roadSegmentId, 'power'), 0.5);
+  assert.equal(model.api.roadSupply(coal.roadSegmentId, 'power'), 1);
+  assert.equal(model.stats().power.upkeep, wind.upkeep + coal.upkeep);
+});
+
+test('the starter services supply a real residential lot and the economy can complete the guide', () => {
+  const { world, network, model, events } = newCity();
+  world.services.types = model.api.types;
+  const zones = new ZoneGrid(world, events);
+  network.build([{ x: -130, z: 0 }, { x: 130, z: 0 }], 'local');
+  zones.rebuild();
+  zones.paintCells(zones.cells.filter(c => c.z > 0 && c.x > 15), 'res-low');
+  world.zones.lots = zones.lots;
+  const lot = zones.lots[0];
+  assert.ok(lot);
+  const [, zone, water, power, speed, grow] = onboardingSteps;
+  assert.ok(zone.done(world));
+  assert.equal(water.done(world), false);
+  assert.equal(power.done(world), false);
+  const cash = world.economy.money;
+  assert.ok(model.place('water', -70, -28));
+  assert.ok(water.done(world));
+  assert.equal(power.done(world), false);
+  const turbine = model.place('wind', 30, -22);
+  assert.ok(turbine);
+  assert.ok(power.done(world));
+  assert.equal(cash - world.economy.money, 48000);
+  world.buildings.list.push({ ...lot, state: 'built', residents: 8 });
+  const economy = new Economy(world, events, model, world.rng);
+  for (let i = 0; i < 240 && !world.economy.population; i++) economy.hour();
+  assert.equal(world.economy.coverage.power, 1);
+  assert.equal(world.economy.coverage.water, 1);
+  assert.ok(speed.done(world) && grow.done(world));
+  const scene = new THREE.Scene();
+  const visuals = new ServiceVisuals({ world, events, scene, engine: { registerMaterial() {} } }, model);
+  visuals.materials = { concrete: new THREE.MeshBasicMaterial() };
+  visuals.rebuild();
+  const rotor = visuals.rotors.get(turbine.id);
+  assert.ok(rotor?.geometry.attributes.position.count > 0);
+  assert.ok(Number.isFinite(rotor.position.y));
+  model.remove(turbine.id);
+  visuals.rebuild();
+  assert.equal(visuals.rotors.size, 0);
+  visuals.dispose();
 });

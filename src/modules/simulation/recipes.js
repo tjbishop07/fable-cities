@@ -1,11 +1,12 @@
 /**
- * Procedural architecture for the eight city services. Each recipe fills a builder with
+ * Procedural architecture for city services. Each recipe fills a builder with
  * geometry parts keyed by material, plus vehicle placements, light pools and smoke sources.
  * Local space: origin at the footprint centre on the pad, +Z = street side (front), +Y up.
  * All UVs are in metres so the PBR sets tile at a physical scale.
  */
 import * as THREE from 'three';
-import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
+import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
+import { utilityEntrance } from '../../shared/serviceSite.js';
 import { PANES, PANE_W, BAND_H, WINDOW_ROWS } from './textures.js';
 
 const _m = new THREE.Matrix4();
@@ -443,6 +444,24 @@ export function antenna(P, x, y, z, h = 7) {
 // ---------------------------------------------------------------------------------------------
 // recipes
 // ---------------------------------------------------------------------------------------------
+// Tapered airfoil in the rotor's local XY plane, with the hub at the origin.
+export function turbineRotorGeometry() {
+  const blade = new THREE.Shape();
+  blade.moveTo(-0.22, 0.4);
+  blade.lineTo(-0.74, 2.6);
+  blade.quadraticCurveTo(-0.48, 6.1, 0.85, 10.2);
+  blade.quadraticCurveTo(1.0, 10.35, 1.0, 9.9);
+  blade.lineTo(0.42, 2.2);
+  blade.lineTo(0.22, 0.4);
+  blade.closePath();
+  const foil = new THREE.ExtrudeGeometry(blade, { depth: 0.17, bevelEnabled: false, curveSegments: 5 });
+  const hub = new THREE.SphereGeometry(0.82, 12, 8).toNonIndexed();
+  const parts = [hub, foil, foil.clone().rotateZ(2 * Math.PI / 3), foil.clone().rotateZ(-2 * Math.PI / 3)];
+  const rotor = mergeGeometries(parts);
+  parts.forEach(part => part.dispose());
+  return rotor;
+}
+
 export const RECIPES = {
   police(P, def, rng) {
     const { w, d, height: h } = def;
@@ -637,6 +656,16 @@ export const RECIPES = {
     lampPost(P, cx - 12.5, cz - 8, 6, 0.4, 7);
   },
 
+  wind(P, def) {
+    lot(P, def.w, def.d, 4);
+    P.add('concrete', place(cylinder(2.6, 3, 0.7, 2, 16), 0, 0.35, 0));
+    P.add('paint_water', place(cylinder(0.53, 1.15, 21, 2, 16), 0, 11.1, 0));
+    P.add('paint_water', place(box(1.9, 1.6, 4.0), 0, 21.8, 0));
+    P.add('warning', place(cylinder(0.16, 0.18, 0.24), 0, 22.72, -1));
+    P.add('steel', place(box(3, 2.2, 2.2), -4.3, 1.1, 3.5));
+    P.access.push({ ...utilityEntrance(def), dx: 0, dz: 1, utility: true });
+  },
+
   water(P, def, rng) {
     const { w, d } = def;
     lot(P, w, d, 8);
@@ -691,7 +720,7 @@ export const RECIPES = {
     fence(P, w + 6, d + 6, 0, 0, 2.0, 6, { x: 0, w: 7 });
     lampPost(P, -w / 2 - 1.5, d / 2 + 1.5, 6, 0.8, 7);
     floodlight(P, w / 2 + 1.5, -d / 2 - 1.5, Math.PI * 0.75, 8);
-    P.drive(0, d / 2 + 8, 6, 0, 1, 8); // include the yard apron in the continuous paved surface
+    P.access.push({ ...utilityEntrance(def), dx: 0, dz: 1, utility: true });
   },
 
   sewage(P, def, rng) {
@@ -879,6 +908,6 @@ export const RECIPES = {
     floodlight(P, -w / 2 - 3, -d / 2 - 3, 2.3); floodlight(P, w / 2 + 3, -d / 2 - 3, -2.3);
     fence(P, w + 10, d + 10, 0, 0, 2.2, 8, { x: -10, w: 11 });
     apron(P, -10, d / 2 + 6.5, 10, 9);
-    P.drive(-10, d / 2 + 11, 10);
+    P.access.push({ ...utilityEntrance(def), dx: 0, dz: 1, utility: true });
   },
 };

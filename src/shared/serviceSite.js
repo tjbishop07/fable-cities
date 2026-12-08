@@ -1,6 +1,6 @@
 /** Space around the building envelope for the landscaped pad, kerbs and paved aprons. */
 const siteMargins = {
-  water: [5, 8], sewage: [5, 9], garbage: [5, 9], power: [7, 11],
+  wind: [4, 5], water: [5, 8], sewage: [5, 9], garbage: [5, 9], power: [7, 11],
   police: [8, 8], fire: [9, 8], health: [11, 11], education: [7, 7],
 };
 
@@ -15,7 +15,7 @@ const ROAD_CLEARANCE = 3;
 /** Face local +Z toward the street. Within a zoning cell of the frontage, seat the whole site beside it. */
 export function roadsideSite(def, cursor, roads, offset, cellSize = 8) {
   const site = serviceSite(def, cursor.x, cursor.z, offset);
-  const hit = roads?.nearest?.(site.x, site.z, 90);
+  const hit = roads?.nearest?.(site.x, site.z, 90, def.network ? carriesUtilities : undefined);
   if (!hit?.tangent || !hit.point) return site;
   const { point, tangent, segment } = hit;
   const dx = site.x - point.x, dz = site.z - point.z;
@@ -64,4 +64,13 @@ export function siteTouchesRoad(site, roads) {
     }
   }
   return false;
+}
+
+export const carriesUtilities = segment => segment.type !== 'path';
+
+// These entrances are shared by the rendered driveway and the utility simulation.
+export function utilityEntrance(def) {
+  if (def.id === 'power') return { x: -10, z: def.d / 2 + 11, w: 10 };
+  if (def.id === 'water') return { x: 0, z: def.d / 2 + 8, w: 6, apronLength: 8 };
+  return { x: 0, z: def.d / 2 + 4, w: 4, apronLength: 5 };
 }

@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { carriesUtilities, utilityEntrance } from '../../shared/serviceSite.js';
 import { roadLampStations } from '../../shared/roadLamps.js';
 
 const SAMPLE_SPACING = 0.5; // resolve grade changes at the edge of a flattened lot
@@ -6,11 +7,11 @@ const GROUND_CLEARANCE = 0.12;
 const ROAD_CLEARANCE = 0.055;
 const LIP = 0.30; // overlap the asphalt, stopping short of the road's painted edge line
 
-function roadMouth(roads, tip, forward, lateral, width) {
+function roadMouth(roads, tip, forward, lateral, width, accepts) {
   if (!roads?.sampleEdge || !roads.nearest) return null;
   const probe = tip.clone().addScaledVector(forward, 10);
-  const hit = roads.nearest(probe.x, probe.z, 45) || roads.nearest(tip.x, tip.z, 45);
-  if (!hit) return null;
+  const hit = roads.nearest(probe.x, probe.z, 45, accepts) || roads.nearest(tip.x, tip.z, 45, accepts);
+  if (!hit || (accepts && !accepts(hit.segment))) return null;
   const { segment, tangent } = hit;
   const side = Math.sign((tip.z - hit.point.z) * tangent.x - (tip.x - hit.point.x) * tangent.z) || 1;
   const orientation = Math.sign(lateral.x * tangent.x + lateral.z * tangent.z) || 1;
@@ -38,6 +39,14 @@ function roadMouth(roads, tip, forward, lateral, width) {
     edgeAt, distance: delta.length(), sidewalkWidth, hasSidewalk: type?.sidewalk !== 0,
     frontage: { segmentId: segment.id, side, s, halfWidth, edgeX: edge.x, edgeZ: edge.z },
   };
+}
+
+export function utilityFrontage(roads, def, x, z, yaw = 0) {
+  const gate = utilityEntrance(def);
+  const forward = new THREE.Vector3(Math.sin(yaw), 0, Math.cos(yaw));
+  const lateral = new THREE.Vector3(-forward.z, 0, forward.x);
+  const tip = new THREE.Vector3(x, 0, z).addScaledVector(forward, gate.z).addScaledVector(lateral, -gate.x);
+  return roadMouth(roads, tip, forward, lateral, gate.w, carriesUtilities)?.frontage ?? null;
 }
 
 // A band samples the same cross sections as the pavement. This keeps the paint and kerbs
@@ -74,7 +83,7 @@ export function buildDriveway(push, world, access, matrix) {
   const tip = new THREE.Vector3(access.x, 0, access.z).applyMatrix4(matrix);
   const forward = new THREE.Vector3(access.dx, 0, access.dz).transformDirection(matrix);
   const lateral = new THREE.Vector3(-forward.z, 0, forward.x);
-  const mouth = roadMouth(roads, tip, forward, lateral, w);
+  const mouth = roadMouth(roads, tip, forward, lateral, w, access.utility ? carriesUtilities : undefined);
   if (!mouth && !apronLength) return;
 
   const apronSteps = Math.ceil(apronLength / SAMPLE_SPACING);
