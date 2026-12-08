@@ -10,12 +10,24 @@ import { dayPhase } from './topbar.js';
 import { attach as attachPerfguard } from '../perfguard/index.js';
 import { applyRuntimePreset } from '../perfguard/apply.js';
 
-/** Settings dropdown: time of day, weather, graphics quality, post effects, interface. */
+/** In-game audio, time, weather, graphics and interface settings. */
 export function createSettings(hud) {
   const { world, events, ctx, tooltip } = hud;
   const engine = ctx.engine;
   let perf = null;
   try { perf = attachPerfguard(ctx); } catch (err) { console.warn('[ui] perfguard unavailable', err); }
+
+  const muteToggle = h('button.fc-toggle', {
+    type: 'button', role: 'switch', 'aria-checked': 'false', 'data-sound': 'none', 'data-sound-hover': 'none',
+    onClick: () => { world.audio?.api?.toggleMute(); refreshAudio(); },
+  }, h('span', 'Mute all sounds'), h('span.sw'));
+  const audioSection = h('div.fc-set-section', h('div.fc-set-label', 'Audio'), muteToggle);
+  function refreshAudio() {
+    const muted = !!world.audio?.settings?.muted;
+    muteToggle.disabled = !world.audio?.api;
+    muteToggle.setAttribute('aria-checked', String(muted));
+    setClass(muteToggle, 'is-on', muted);
+  }
 
   // ---- time of day ----
   const timeLabel = h('b', fmtClock(world.time.hour));
@@ -154,12 +166,13 @@ export function createSettings(hud) {
   const closeBtn = h('button.fc-info-close', { 'aria-label': 'Close settings', onClick: () => close() }, svg(icon('close')));
   const el = h('div.fc-panel.fc-settings', { role: 'dialog', 'aria-label': 'Settings' },
     h('div.fc-set-head', svg(icon('settings')), h('h3', 'Settings'), closeBtn),
-    timeSection, weatherSection, graphicsSection, performanceSection, interfaceSection,
+    audioSection, timeSection, weatherSection, graphicsSection, performanceSection, interfaceSection,
   );
   hud.root.appendChild(el);
 
   function refreshToggles() { for (const [b, get] of toggleEls) setClass(b, 'is-on', !!get()); }
   function refresh() {
+    refreshAudio();
     if (!dragging) range.value = String(((world.time.hour % 24) + 24) % 24);
     setText(timeLabel, `${fmtClock(world.time.hour)} · ${dayPhase(world.time.hour)}`);
     for (const w of WEATHERS) setClass(weatherBtns[w], 'is-on', world.env.weather === w);
