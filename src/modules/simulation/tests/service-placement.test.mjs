@@ -452,3 +452,21 @@ test('a gate picks the street in front of it when a nearer street runs alongside
   assert.notEqual(drive.segmentId, nearest.segment.id);
   assert.ok(Math.abs(drive.edgeZ - 34) < 0.01);
 });
+
+test('a turbine driveway keeps the same grade across both wheel tracks over uneven ground', () => {
+  const { world, model, network, events } = newCity();
+  network.build([{ x: 0, z: 110 }, { x: 0, z: 34 }], 'local');
+  const wind = model.place('wind', 0, 0, { free: true });
+  assert.ok(wind?.roadSegmentId);
+  // Two bumps under opposite wheels between the level pad and the road end.
+  const base = world.terrain.api.pavementBase;
+  world.terrain.api.pavementBase = (x, z) => base(x, z)
+    + Math.max(0, 1 - Math.hypot(x + 1, z - 15) / 2)
+    + Math.max(0, 1.4 - Math.hypot(x - 1, z - 21) / 2);
+  const pavement = servicePavement(world, events, model);
+  const crossfall = z => surfaceY(pavement, 1, z) - surfaceY(pavement, -1, z);
+  for (let z = 12; z < 26; z += 0.5) {
+    for (const x of [-1, 1]) assert.ok(surfaceY(pavement, x, z) > world.terrain.api.pavementBase(x, z), `under terrain at ${x}, ${z}: ${surfaceY(pavement, x, z)} vs ${world.terrain.api.pavementBase(x, z)}`);
+    assert.ok(Math.abs(crossfall(z) - crossfall(z + 0.5)) < 0.035, 'no abrupt twist from one wheel to the other');
+  }
+});
