@@ -150,45 +150,63 @@ export function path(P, x, z, w, d, ry = 0) {
 export function apron(P, x, z, w, d, ry = 0, key = 'asphalt') {
   P.add(key, place(box(w, 0.12, d, 5), x, 0.07, z, ry));
 }
-/** Parking bays: n bays along local +x, cars nose to -z. Returns bay centres. */
+/** Lay a parking slab and mark its bays. */
 export function parking(P, x, z, n, ry = 0, bayW = 2.8, bayD = 5.2, lines = true) {
-  const w = n * bayW + 0.6;
-  apron(P, x, z, w, bayD + 1.2, ry);
+  apron(P, x, z, n * bayW + 0.6, bayD + 1.2, ry);
+  return markParking(P, x, z, n, ry, bayW, bayD, lines);
+}
+
+/** Mark spaces on existing asphalt and return their centres in site coordinates. */
+function markParking(P, x, z, n, ry = 0, bayW = 2.8, bayD = 5.2, lines = true) {
   const out = [];
   const c = Math.cos(ry), s = Math.sin(ry);
   for (let i = 0; i <= n; i++) {
-    const lx = -w / 2 + 0.3 + i * bayW;
-    if (lines) P.add('paint_white', place(box(0.12, 0.012, bayD - 0.6, 1), x + lx * c, 0.135, z - lx * s, ry));
+    const lx = (i - n / 2) * bayW;
+    if (lines) P.add('paint_white', place(box(0.13, 0.014, bayD - 0.25, 1), x + lx * c, 0.148, z - lx * s, ry));
     if (i < n) out.push({ x: x + (lx + bayW / 2) * c, z: z - (lx + bayW / 2) * s, yaw: ry });
   }
   return out;
 }
-export function fence(P, w, d, x = 0, z = 0, h = 2.1, postEvery = 6, gap = null) {
-  const hw = w / 2, hd = d / 2;
-  // front side (+z) may carry a gate opening: split it into two runs
-  const fronts = gap ? [[x - hw, gap.x - gap.w / 2], [gap.x + gap.w / 2, x + hw]] : [[x - hw, x + hw]];
-  for (const y of [h * 0.45, h * 0.9]) {
-    for (const [a, b] of fronts) if (b - a > 0.2) P.add('dark_metal', place(box(b - a, 0.06, 0.06, 1), (a + b) / 2, y, z + hd));
-    P.add('dark_metal', place(box(w, 0.06, 0.06, 1), x, y, z - hd));
-    P.add('dark_metal', place(box(0.06, 0.06, d, 1), x + hw, y, z));
-    P.add('dark_metal', place(box(0.06, 0.06, d, 1), x - hw, y, z));
+
+/** Openings use the same local positions, widths and outward directions as the driveways. */
+export function fence(P, w, d, x = 0, z = 0, h = 2.1, postEvery = 6, openings = []) {
+  for (const [dx, dz] of [[0, 1], [0, -1], [1, 0], [-1, 0]]) {
+    const alongX = dz !== 0, ry = alongX ? 0 : Math.PI / 2;
+    const centre = alongX ? x : z, half = (alongX ? w : d) / 2;
+    const start = centre - half, end = centre + half;
+    const point = (along, y) => alongX ? [along, y, z + dz * d / 2] : [x + dx * w / 2, y, along];
+    const gaps = openings.filter(g => (g.dx ?? 0) === dx && (g.dz ?? 1) === dz).map(g => {
+      const at = alongX ? g.x : g.z;
+      return { left: Math.max(start, at - g.w / 2 - 0.5), right: Math.min(end, at + g.w / 2 + 0.5), sliding: g.sliding };
+    }).sort((a, b) => a.left - b.left);
+    function run(a, b) {
+      const length = b - a;
+      if (length < 0.15) return;
+      const mid = (a + b) / 2;
+      for (const y of [0.18, h - 0.08]) P.add('dark_metal', place(box(length, 0.095, 0.095, 1), ...point(mid, y), ry));
+      P.add('mesh', place(quad(length, h - 0.26, 0, length, 0, h - 0.26), ...point(mid, h / 2), ry));
+      const count = Math.ceil(length / postEvery);
+      for (let i = 0; i <= count; i++) {
+        if (!alongX && ((i === 0 && a === start) || (i === count && b === end))) continue;
+        P.add('dark_metal', place(box(0.15, h + 0.06, 0.15, 1), ...point(a + length * i / count, h / 2)));
+      }
+    }
+    let cursor = start;
+    for (const gap of gaps) {
+      if (gap.right <= cursor || gap.left >= end) continue;
+      run(cursor, gap.left);
+      if (gap.sliding) {
+        for (const at of [gap.left, gap.right]) P.add('paint_yellow', place(box(0.25, h + 0.22, 0.25, 1), ...point(at, (h + 0.22) / 2)));
+        const leaf = Math.min(gap.left - cursor - 0.2, (gap.right - gap.left) / 2);
+        if (leaf > 0.25) {
+          const [lx, ly, lz] = point(gap.left - leaf / 2 - 0.16, h * 0.48);
+          P.add('mesh', place(quad(leaf, h * 0.82, 0, leaf, 0, h * 0.82), lx + dx * 0.18, ly, lz + dz * 0.18, ry));
+        }
+      }
+      cursor = gap.right;
+    }
+    run(cursor, end);
   }
-  // mesh panels (thin, dark, slightly translucent-looking via roughness)
-  for (const [a, b] of fronts) if (b - a > 0.2) P.add('mesh', place(quad(b - a, h * 0.92), (a + b) / 2, h * 0.5, z + hd));
-  P.add('mesh', place(quad(w, h * 0.92), x, h * 0.5, z - hd, Math.PI));
-  if (gap) {
-    // gate: heavier posts and a pair of sliding-gate leaves parked open
-    for (const gx of [gap.x - gap.w / 2, gap.x + gap.w / 2]) P.add('paint_yellow', place(box(0.22, h + 0.3, 0.22, 1), gx, (h + 0.3) / 2, z + hd));
-    P.add('dark_metal', place(box(gap.w * 0.45, 0.08, 0.08, 1), gap.x - gap.w / 2 - gap.w * 0.225 - 0.2, h * 0.92, z + hd + 0.3));
-    P.add('mesh', place(quad(gap.w * 0.45, h * 0.85), gap.x - gap.w / 2 - gap.w * 0.225 - 0.2, h * 0.48, z + hd + 0.3));
-  }
-  P.add('mesh', place(quad(d, h * 0.92), x + hw, h * 0.5, z, Math.PI / 2));
-  P.add('mesh', place(quad(d, h * 0.92), x - hw, h * 0.5, z, -Math.PI / 2));
-  for (let i = -hw; i <= hw + 0.01; i += postEvery) {
-    if (!gap || Math.abs(x + i - gap.x) > gap.w / 2 + 0.2) P.add('dark_metal', place(box(0.1, h, 0.1, 1), x + i, h / 2, z + hd));
-    P.add('dark_metal', place(box(0.1, h, 0.1, 1), x + i, h / 2, z - hd));
-  }
-  for (let i = -hd + postEvery; i < hd; i += postEvery) { P.add('dark_metal', place(box(0.1, h, 0.1, 1), x + hw, h / 2, z + i)); P.add('dark_metal', place(box(0.1, h, 0.1, 1), x - hw, h / 2, z + i)); }
 }
 /** Street furniture: litter bin, bike rack (n hoops along local +x). */
 export function bin(P, x, z) {
@@ -492,16 +510,15 @@ export const RECIPES = {
     bikeRack(P, -7.5, fz + 1.2, 0, 4);
     corners(P, w, d, 12, rng, [1, 3]);   // east corners carry the side lane
     // patrol-car yard at the back, reached by the side lane; both open onto the streets
-    const bays = parking(P, 0, bz - d / 2 - 4.4, 6, 0);
-    P.vehicle('police', bays[1].x, bays[1].z + 0.1, Math.PI);
-    P.vehicle('police', bays[2].x, bays[2].z + 0.1, Math.PI);
-    P.vehicle('police', bays[4].x, bays[4].z + 0.1, Math.PI);
-    P.vehicle('sedan', bays[5].x, bays[5].z + 0.1, Math.PI);
+    const bays = parking(P, 0, -14, 4, 0, 6.2, 2.1);
+    for (let i = 0; i < bays.length; i++) P.vehicle(i < 3 ? 'police' : 'sedan', bays[i].x, bays[i].z, Math.PI / 2, { y: 0.13 });
+    apron(P, 1.85, -17.225, 29.1, 3.15); // aisle from the parallel bays to the side lane
     lampPost(P, -w / 2 - 2, bz - d / 2 - 4, 6, Math.PI / 2, 7);
-    apron(P, w / 2 + 4.2, 0, 5.6, D); // side access lane, kerb to kerb
+    apron(P, w / 2 + 4.2, -0.4, 5.6, D + 0.8); // side access lane, kerb to kerb
     P.drive(w / 2 + 4.2, D / 2, 5.6);
     P.drive(w / 2 + 4.2, -D / 2, 5.6, 0, -1);
     bin(P, w / 2 + 1.3, bz - d / 2 - 1.5);
+    fence(P, w + 15.4, d + 15.4, 0, 0, 1.15, 5, [...P.access, { x: 0, w: 4.2 }]);
   },
 
   fire(P, def, rng) {
@@ -527,7 +544,6 @@ export const RECIPES = {
     P.add('glass', place(quad(1.4, 3.2, 3 / PANES, 4 / PANES, 0, 1 / WINDOW_ROWS), tx - tw / 2 - 0.02, th - 2.6, tz, -Math.PI / 2));
     P.add('warning', place(new THREE.SphereGeometry(0.26, 8, 6).translate(tx, th + 0.9, tz), 0, 0, 0));
     // apron with engines (nose to the street), driveway to the road
-    const D = d + 12;
     apron(P, 0, fz + 5, w + 8, 10);
     for (let i = -1; i <= 1; i++) P.add('paint_yellow', place(box(0.14, 0.012, 9.6, 1), i * 7.2 + 3.6, 0.135, fz + 5));
     P.vehicle('firetruck', -7.2, fz + 5.2, 0);
@@ -535,8 +551,9 @@ export const RECIPES = {
     P.drive(0, fz + 10, 24);
     // staff parking down the side, out of the way of the engines
     apron(P, w / 2 + 4.6, (bz - 6 + fz + 10) / 2, 5.6, fz + 16 - bz);
-    P.vehicle('sedan', w / 2 + 4.6, bz - 3, 0);
-    P.vehicle('suv', w / 2 + 4.6, bz + 3.4, 0);
+    const bays = markParking(P, w / 2 + 5.9, bz + 0.2, 2, Math.PI / 2, 6.3, 2.1);
+    P.vehicle('sedan', bays[0].x, bays[0].z, 0, { y: 0.13 });
+    P.vehicle('suv', bays[1].x, bays[1].z, 0, { y: 0.13 });
     hedge(P, -w / 2 - 3.5, bz, d - 4, Math.PI / 2); hedge(P, w / 2 + 8.4, bz - 2, d - 8, Math.PI / 2);
     hedge(P, -w / 2 - 5.2, fz + 3.0, 8, Math.PI / 2);        // planting strip beside the apron
     hedge(P, 4, bz - d / 2 - 4.2, 16, 0);                     // rear boundary planting
@@ -547,7 +564,7 @@ export const RECIPES = {
     bench(P, -w / 2 - 4.5, fz + 2.2, Math.PI);
     bin(P, -w / 2 - 6.5, fz + 2.2);
     door(P, w / 2 - 2.6, 0.02, fz + 0.09, 1.2, 2.3);
-    void D;
+    fence(P, w + 17.4, d + 15, 0, 0, 1.15, 5, [...P.access, { x: w / 2 - 1.5, w: 2 }]);
   },
 
   health(P, def, rng) {
@@ -579,12 +596,17 @@ export const RECIPES = {
     // The bay also opens onto the front street when the clinic has no side street.
     const gateZ = d / 2 + 8;
     P.drive(w / 2 + 6.5, gateZ, 6, 0, 1, gateZ - (bz + 9) + 0.25);
-    // visitor parking at the back with its own exit
-    const bays = parking(P, -4, bz - d / 2 - 5.4, 7, 0);
-    P.vehicle('sedan', bays[0].x, bays[0].z, Math.PI); P.vehicle('suv', bays[2].x, bays[2].z, Math.PI);
-    P.vehicle('sedan', bays[3].x, bays[3].z, Math.PI); P.vehicle('van', bays[6].x, bays[6].z, Math.PI);
-    apron(P, 9.5, bz - d / 2 - 5.4, 6, 6.4);
-    P.drive(9.5, bz - d / 2 - 8.6, 6, 0, -1);
+    // One rear aisle serves the marked bays, the rear gate and the ambulance lane.
+    const rearGate = bz - d / 2 - 8.6;
+    const bays = parking(P, 0, -16.9, 5, 0, 5.8, 2.2);
+    for (const [i, vehicle] of [[0, 'sedan'], [1, 'suv'], [3, 'sedan'], [4, 'van']]) {
+      P.vehicle(vehicle, bays[i].x, bays[i].z, Math.PI / 2, { y: 0.13 });
+    }
+    const sideX = w / 2 + 6.5, aisleBack = -18.6;
+    apron(P, (sideX + 3 - 14.8) / 2, (rearGate + aisleBack) / 2, sideX + 3 + 14.8, aisleBack - rearGate);
+    apron(P, sideX, (aisleBack + bz - 7) / 2, 6, bz - 7 - aisleBack);
+    P.drive(9.5, rearGate, 6, 0, -1);
+    fence(P, w + 20, d + 19, 0, 0, 1.15, 5, [...P.access, { x: 0, w: 6 }]);
     // landscaping
     path(P, 0, fz + 4.7, 6, d / 2 + 6 - fz + 3);
     hedge(P, -11, fz + 2.6, 12, 0); hedge(P, 11, fz + 2.6, 8, 0);
@@ -637,14 +659,18 @@ export const RECIPES = {
       P.add('paint_white', place(box(0.06, 1.05, 1.8, 1), cx + s * 9.7, 3.2, cz));
       P.add('dark_metal', place(new THREE.TorusGeometry(0.23, 0.02, 6, 16).rotateX(Math.PI / 2).translate(cx + s * 9.2, 2.85, cz), 0, 0, 0));
     }
-    fence(P, 23.5, 14.5, cx, cz, 2.6, 5.8);
+    fence(P, 23.5, 14.5, cx, cz, 2.6, 5.8, [{ dx: 1, dz: 0, z: 10, w: 1.5 }]);
     // paths, drop-off, landscaping
-    path(P, ex, ez + 5.5, 5, 11);
-    path(P, -w / 2 + 12, ez + 9.5, 26, 2.4);
+    path(P, 3.65, (ez + d / 2 + 7) / 2, 3.5, d / 2 + 7 - ez);
     // drop-off loop: in at one end, out at the other
     apron(P, 0, d / 2 + 4.2, w + 4, 5.2);
     for (let x = -w / 2 + 6; x < w / 2 - 4; x += 6) P.add('paint_yellow', place(box(3.2, 0.012, 0.14, 1), x, 0.135, d / 2 + 1.75));
-    P.vehicle('van', -9, d / 2 + 4.4, Math.PI / 2); P.vehicle('sedan', 9, d / 2 + 4.4, -Math.PI / 2);
+    // Staff park alongside the gym. Keep the drop-off lane open between its two gates.
+    apron(P, w / 2 + 3.5, 4.5, 6.4, 22.2);
+    apron(P, w / 2 + 3.15, d / 2 + 4.2, 2.3, 5.2);
+    const bays = markParking(P, w / 2 + 5.2, 2.5, 3, Math.PI / 2, 5.9, 2.1);
+    P.vehicle('van', bays[0].x, bays[0].z, 0, { y: 0.13 });
+    P.vehicle('sedan', bays[2].x, bays[2].z, Math.PI, { y: 0.13 });
     P.drive(-w / 2 + 3.5, d / 2 + 6.8, 6.5);
     P.drive(w / 2 - 3.5, d / 2 + 6.8, 6.5);
     hedge(P, -w / 2 - 4.5, -2, d - 4, Math.PI / 2);
@@ -654,19 +680,27 @@ export const RECIPES = {
     corners(P, w, d, 12, rng, [2, 3]);   // street corners carry the drop-off loop
     bin(P, ex - 3.4, ez + 4.6); bin(P, ex + 7.4, ez + 4.6);
     bollards(P, ex - 3, ez + 1.4, ex + 3, ez + 1.4, 4);
-    flag(P, w / 2 + 3, 2);
+    flag(P, -w / 2 - 2.5, 2);
     lampPost(P, -w / 2 - 4.5, d / 2 + 2, 5.5, Math.PI / 2); lampPost(P, w / 2 + 4.5, d / 2 + 2, 5.5, -Math.PI / 2);
     lampPost(P, cx - 12.5, cz - 8, 6, 0.4, 7);
+    fence(P, w + 13.6, d + 13.6, 0, 0, 1.15, 5, [...P.access, { x: 3.65, w: 3.5 }]);
   },
 
   wind(P, def) {
+    const gate = utilityEntrance(def);
     lot(P, def.w, def.d, 4);
+    // The drive opens into a transverse aisle. Both bays sit to the right of the foundation.
+    const bays = parking(P, 6.15, 0.5, 2, 0, 2.8, 5.2);
+    apron(P, 3.5, 5.8, 11.5, 4.2);
+    path(P, 0, 3.25, 1.6, 1.1);
+    P.vehicle('van', bays[1].x, bays[1].z, Math.PI, { y: 0.13 });
+    fence(P, def.w + 3.4, def.d + 3.4, 0, 0, 1.85, 3.8, [{ ...gate, sliding: true }]);
     P.add('concrete', place(cylinder(2.6, 3, 0.7, 2, 16), 0, 0.35, 0));
     P.add('paint_water', place(cylinder(0.53, 1.15, 21, 2, 16), 0, 11.1, 0));
     P.add('paint_water', place(box(1.9, 1.6, 4.0), 0, 21.8, 0));
     P.add('warning', place(cylinder(0.16, 0.18, 0.24), 0, 22.72, -1));
     P.add('steel', place(box(3, 2.2, 2.2), -4.3, 1.1, 3.5));
-    P.access.push({ ...utilityEntrance(def), dx: 0, dz: 1 });
+    P.access.push({ ...gate, dx: 0, dz: 1 });
   },
 
   water(P, def, rng) {
@@ -718,12 +752,15 @@ export const RECIPES = {
     P.add('dark_metal', place(cylinder(tr + 1.0, tr + 1.0, 1.1, 1, 48, true), 0, ty + 0.8, 0));
     signBoard(P, 'sign_water', 0, ty + th / 2, tr + 0.02, 6.4, 1.5);
     P.add('warning', place(new THREE.SphereGeometry(0.35, 10, 8).translate(0, ty + th + 3.1, 0), 0, 0, 0));
-    // yard: van, fence, lamp
-    P.vehicle('van', -5, 7, 0.2);
-    fence(P, w + 6, d + 6, 0, 0, 2.0, 6, { x: 0, w: 7 });
+    const gate = utilityEntrance(def);
+    const bays = parking(P, -8.05, 8.65, 2, Math.PI / 2);
+    apron(P, -2.95, 8.65, 3.8, 6.2);
+    apron(P, 3.25, 9.35, 8.6, 2.7);
+    P.vehicle('van', bays[1].x, bays[1].z, -Math.PI / 2, { y: 0.13 });
+    fence(P, w + 6, d + 6, 0, 0, 2.0, 6, [{ ...gate, sliding: true }]);
     lampPost(P, -w / 2 - 1.5, d / 2 + 1.5, 6, 0.8, 7);
     floodlight(P, w / 2 + 1.5, -d / 2 - 1.5, Math.PI * 0.75, 8);
-    P.access.push({ ...utilityEntrance(def), dx: 0, dz: 1 });
+    P.access.push({ ...gate, dx: 0, dz: 1 });
   },
 
   sewage(P, def, rng) {
@@ -768,20 +805,23 @@ export const RECIPES = {
     P.add('plates', place(new THREE.SphereGeometry(3.2, 32, 12, 0, Math.PI * 2, 0, Math.PI / 2).translate(17, 6, -9), 0, 0, 0));
     P.add('dark_metal', place(cylinder(0.25, 0.25, 4, 1, 10), 17, 10, -9));
     P.smokeSource('steam', 17, 12.2, -9, { scale: 0.7, density: 0.5, opacity: 0.35 });
-    P.vehicle('van', 6, 16, Math.PI / 2); P.vehicle('sedan', 14, 20, Math.PI);
-    fence(P, w + 6, d + 6, 0, 0, 2.1, 6, { x: 10, w: 9 });
+    const bays = markParking(P, 1.4, 15.7, 2, 0, 2.8, 5.2);
+    apron(P, 2.15, 20.45, 7.7, 2.9);
+    P.vehicle('van', bays[0].x, bays[0].z, Math.PI, { y: 0.13 });
+    P.vehicle('sedan', bays[1].x, bays[1].z, Math.PI, { y: 0.13 });
     floodlight(P, -w / 2 + 1, -d / 2 - 1, Math.PI * 0.75, 8); floodlight(P, w / 2 - 1, d / 2 + 1, -Math.PI * 0.25, 8);
     lampPost(P, w / 2 - 6, d / 2 - 1.5, 6, 0, 7);
     apron(P, 10, d / 2 + 4.5, 8, 9);
     P.drive(10, d / 2 + 9, 8);
+    fence(P, w + 6, d + 6, 0, 0, 2.1, 6, [{ ...P.access[0], sliding: true }]);
   },
 
   garbage(P, def, rng) {
     const { w, d } = def;
     lot(P, w, d, 6, { ground: 'gravel_dark' });
-    P.add('dirt', place(box(w - 2, 0.3, d - 2, 4), 0, 0.2, 0));
+    P.add('dirt', place(box(w - 18, 0.3, d - 2, 4), -8, 0.2, 0));
     // waste mounds: displaced hemispheres with a litter albedo, ringed by compacted dirt
-    const mounds = [[-14, -6, 16, 3.6, 12], [10, -10, 12, 2.8, 10], [-4, 12, 13, 3.0, 9], [16, 8, 9, 2.1, 8], [-22, 12, 8, 1.8, 7], [4, 2, 7, 1.5, 6], [-24, -14, 6, 1.3, 6]];
+    const mounds = [[-14, -6, 16, 3.6, 12], [5, -10, 8.5, 2.8, 10], [-4, 12, 13, 3.0, 9], [10, 8, 5, 2.1, 8], [-22, 12, 8, 1.8, 7], [4, 2, 7, 1.5, 6], [-24, -14, 6, 1.3, 6]];
     for (const [x, z, rx, ry, rz] of mounds) {
       let g = new THREE.SphereGeometry(1, 40, 20, 0, Math.PI * 2, 0, Math.PI / 2);
       // planar UVs so the seam merges away
@@ -814,7 +854,10 @@ export const RECIPES = {
     signBoard(P, 'sign_garbage', ox + 1.5, oh + 1.0, oz + od / 2 - 0.5, 8, 1.0);
     P.add('plates', place(box(0.5, 1.4, 0.5, 1), ox + ow / 2 + 0.6, oh + 0.7, oz - 2));
     P.add('plates', place(box(1.6, 1.6, 0.4, 1), ox + ow / 2 + 0.6, oh + 1.9, oz - 2)); // satellite/aircon box
-    apron(P, 22, 14, 14, 20);
+    // The weighbridge lane and the staff bays share the paved strip beside the site office.
+    apron(P, 23, 5.25, 17, 39.5);
+    const bays = markParking(P, 18, -8.5, 2, Math.PI / 2, 2.8, 5.2);
+    P.vehicle('van', bays[0].x, bays[0].z, -Math.PI / 2, { y: 0.13 });
     P.add('dark', place(box(3.6, 0.2, 10, 2), 24, 0.36, 16)); // weighbridge plate
     P.add('paint_garbage', place(box(0.3, 2.6, 0.3, 1), 19, 1.5, 21.6));
     P.add('paint_garbage', place(box(9, 0.22, 0.22, 1), 23.5, 2.85, 21.6));
@@ -825,11 +868,11 @@ export const RECIPES = {
     P.vehicle('tractor-shovel', 4.5, -5, -0.9);
     P.vehicle('truck', 26, 6, Math.PI);
     for (let i = 0; i < 3; i++) P.add('paint_garbage', place(box(2.2, 1.4, 1.4, 1), 12 + i * 3, 1.05, 21 + rng.range(-0.4, 0.4)));
-    fence(P, w + 4, d + 4, 0, 0, 2.2, 6, { x: 24, w: 9 });
     floodlight(P, -w / 2 + 2, d / 2 - 1, 0.8, 10); floodlight(P, w / 2 - 2, -d / 2 + 1, -2.3, 10); floodlight(P, -w / 2 + 2, -d / 2 + 1, 2.4, 10);
     lampPost(P, 16, 24, 6, 0, 7);
     apron(P, 24, d / 2 + 4.5, 8, 9);
     P.drive(24, d / 2 + 9, 8);
+    fence(P, w + 4, d + 4, 0, 0, 2.2, 6, [{ ...P.access[0], sliding: true }]);
   },
 
   power(P, def, rng) {
@@ -905,12 +948,13 @@ export const RECIPES = {
     P.add('plates', place(cylinder(0.55, 0.55, 12, 1, 12), 8, 6.5, -5, 0, 0, Math.PI / 2));
     P.add('plates', place(cylinder(0.55, 0.55, 12, 1, 12), 8, 9.5, -1, 0, 0, Math.PI / 2));
     // staff parking, lighting, fence
-    const bays = parking(P, 10, d / 2 + 2, 4, 0);
-    P.vehicle('sedan', bays[0].x, bays[0].z, Math.PI); P.vehicle('suv', bays[2].x, bays[2].z, Math.PI);
+    const bays = markParking(P, 10, d / 2 - 1.5, 4, 0, 2.8, 5.2);
+    P.vehicle('sedan', bays[0].x, bays[0].z, Math.PI, { y: 0.13 }); P.vehicle('suv', bays[2].x, bays[2].z, Math.PI, { y: 0.13 });
     floodlight(P, -w / 2 - 3, d / 2 + 3, 0.8); floodlight(P, w / 2 + 3, d / 2 + 3, -0.8);
     floodlight(P, -w / 2 - 3, -d / 2 - 3, 2.3); floodlight(P, w / 2 + 3, -d / 2 - 3, -2.3);
-    fence(P, w + 10, d + 10, 0, 0, 2.2, 8, { x: -10, w: 11 });
+    const gate = utilityEntrance(def);
+    fence(P, w + 10, d + 10, 0, 0, 2.2, 8, [{ ...gate, sliding: true }]);
     apron(P, -10, d / 2 + 6.5, 10, 9);
-    P.access.push({ ...utilityEntrance(def), dx: 0, dz: 1 });
+    P.access.push({ ...gate, dx: 0, dz: 1 });
   },
 };

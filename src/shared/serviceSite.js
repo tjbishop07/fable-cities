@@ -99,5 +99,5 @@ export const carriesUtilities = segment => segment.type !== 'path';
 export function utilityEntrance(def) {
   if (def.id === 'power') return { x: -10, z: def.d / 2 + 11, w: 10 };
   if (def.id === 'water') return { x: 0, z: def.d / 2 + 8, w: 6, apronLength: 8 };
-  return { x: 0, z: def.d / 2 + 4, w: 4, apronLength: 5 };
+  return { x: 0, z: def.d / 2 + 4, w: 4, apronLength: 2.45 };
 }

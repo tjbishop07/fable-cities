@@ -19,6 +19,7 @@ import { serviceSite } from '../../shared/serviceSite.js';
 import { RECIPES, makeBuilder, turbineRotorGeometry } from './recipes.js';
 import { buildDriveway } from './driveway.js';
 import { buildVehicle } from './vehicles.js';
+import { makeChainLinkTexture } from '../props/PropTextures.js';
 import { makeWindowSet, makeSign, makeRollerDoor, makeGarbage, makeHedge, makeLightPool, makeFlag, makeChevron, PANES, WINDOW_ROWS } from './textures.js';
 import { InfoViewOverlay } from './infoview.js';
 import { StandInBuildings } from './standins.js';
@@ -158,7 +159,7 @@ export class ServiceVisuals {
         louvre: reg(new THREE.MeshStandardMaterial({ map: roller.map, normalMap: roller.normalMap, roughnessMap: roller.roughnessMap, color: 0x55595d, roughness: 1, metalness: 0.4 })),
         hedge: reg(new THREE.MeshStandardMaterial({ map: hedgeT.map, normalMap: hedgeT.normalMap, color: 0x9fb187, roughness: 0.95, metalness: 0, normalScale: new THREE.Vector2(1.6, 1.6) })),
         garbage: reg(new THREE.MeshStandardMaterial({ map: garbage.map, normalMap: garbage.normalMap, roughness: 0.9, metalness: 0 })),
-        mesh: reg(new THREE.MeshStandardMaterial({ color: 0x2f3236, roughness: 0.7, metalness: 0.5, transparent: true, opacity: 0.28, side: THREE.DoubleSide, depthWrite: false })),
+        mesh: reg(new THREE.MeshStandardMaterial({ map: makeChainLinkTexture(), color: 0xb7bec1, roughness: 0.65, metalness: 0.45, alphaTest: 0.32, side: THREE.DoubleSide })),
         streak: reg(new THREE.MeshStandardMaterial({ color: 0x050505, roughness: 1, metalness: 0, transparent: true, opacity: 0.30, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 })),
         dark: paint(0x2a2b2e, 0.9, 0.05),
         dark_metal: paint(0x3a3d42, 0.55, 0.55),
@@ -260,7 +261,7 @@ export class ServiceVisuals {
       }
       for (const v of P.vehicles) {
         const parts = buildVehicle(v.model, makeRng(hashString(b.id + ':' + v.model + ':' + v.x.toFixed(1) + v.z.toFixed(1))));
-        const lm = new THREE.Matrix4().compose(new THREE.Vector3(v.x, 0.02, v.z), new THREE.Quaternion().setFromEuler(new THREE.Euler(0, v.yaw, 0)), _s);
+        const lm = new THREE.Matrix4().compose(new THREE.Vector3(v.x, v.y ?? 0.02, v.z), new THREE.Quaternion().setFromEuler(new THREE.Euler(0, v.yaw, 0)), _s);
         lm.premultiply(_m);
         for (const { key, geo } of parts) push(key, geo.applyMatrix4(lm));
       }
@@ -298,7 +299,7 @@ export class ServiceVisuals {
       if (NO_AO.has(key)) mesh.layers.enable(this.ctx.engine.LAYER_NO_AO ?? 1);
       else mesh.layers.enable(this.ctx.engine.LAYER_REFLECTED ?? 3); // static architecture shows in planar water reflections
       if (key === 'pool') mesh.renderOrder = 6;
-      if (key === 'mesh' || key === 'streak') mesh.renderOrder = 4;
+      if (key === 'streak') mesh.renderOrder = 4;
       this.group.add(mesh);
       this.meshes.set(key, mesh);
     }
@@ -359,6 +360,7 @@ export class ServiceVisuals {
     this.ctx.scene.remove(this.group);
     this.rotors.clear();
     this.rotorGeometry?.dispose();
+    this.materials?.mesh?.map?.dispose();
     this.standins.dispose();
     this.infoView.dispose();
   }

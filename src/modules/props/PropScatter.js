@@ -670,12 +670,13 @@ export class PropScatter {
     for (const lot of lots) {
       if (!lot.corners || !lot.buildingId) continue;
       const rng = makeRng(hash2(this.world.seed, hashString('propsl:' + lot.id)));
-      const style = lot.type === 'ind' ? 'fence_chain'
+      const business = lot.type === 'com-low' || lot.type === 'com-high' || lot.type === 'office';
+      const style = lot.type === 'ind' || lot.type === 'com-low' ? 'fence_chain'
         : lot.type === 'res-low' ? (Math.abs(hashString(lot.id)) % 3 === 0 ? 'fence_picket' : 'hedge')
-          : lot.type === 'res-high' ? 'hedge' : null;
-      if (style && (style === 'fence_chain' || rng() < 0.66)) {
+          : lot.type === 'res-high' || business ? 'hedge' : null;
+      if (style && (business || style === 'fence_chain' || rng() < 0.66)) {
         const c = lot.corners;                       // [f0 f1 b1 b0] going around the lot
-        const edges = [[2, 3], [3, 0], [1, 2]];      // rear + the two sides (never the frontage)
+        const edges = business ? [[2, 3]] : [[2, 3], [3, 0], [1, 2]]; // keep shopfronts and side access open
         for (const [i, j] of edges) {
           const x0 = c[i * 2], z0 = c[i * 2 + 1], x1 = c[j * 2], z1 = c[j * 2 + 1];
           const len = Math.hypot(x1 - x0, z1 - z0);
@@ -841,6 +842,8 @@ export class PropScatter {
           const t = (k + 0.5) / n;
           const x = x0 + (x1 - x0) * t, z = z0 + (z1 - z0) * t;
           if (Math.hypot(x - gap.x, z - gap.z) < 1.35) continue;
+          const half = 0.5 / n;
+          if ([t - half, t, t + half].some(u => this.isPaved(x0 + (x1 - x0) * u, z0 + (z1 - z0) * u))) continue;
           if (this.isWater(x, z) || this.inBuilding(x, z, 0.55)) continue;
           this.add('hedge', {
             x, y: this.groundY(x, z) - 0.05, z, yaw, s: 1,
@@ -902,8 +905,8 @@ export class PropScatter {
     if (this.isWater(x, z) || this.inBuilding(x, z, 0.5)) return;
     const y = this.groundY(x, z);
     const yawIn = Math.atan2(f.nx, f.nz);                       // +Z points into the lot
-    this.add('driveway', { x, y: y + 0.02, z, yaw: yawIn, s: 1 });
-    this.markPaved(x, z, 1.35, 2.7, yawIn);        // makeApron() is 2.7 x 5.4 m
+    this.add('driveway', { x, y: y + 0.02, z, yaw: yawIn, s: 1, sz: depth / 2.7 });
+    this.markPaved(x, z, 1.35, depth, yawIn); // reach the frontage from the parked car
     if (b.record.state !== 'built' || rng() > 0.78) return;                                   // a few drives stay empty
     const r = rng();
     const id = r < 0.3 ? 'car_sedan' : r < 0.56 ? 'car_hatch' : r < 0.8 ? 'car_estate' : r < 0.92 ? 'car_van' : 'car_covered';

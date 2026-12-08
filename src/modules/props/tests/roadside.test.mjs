@@ -25,7 +25,7 @@ test('bare streets are clear and an occupied house parks in its driveway on a tw
 
   const trees = ['tree_broad', 'tree_broad_b', 'tree_upright', 'tree_upright_b', 'tree_small', 'tree_conifer', 'tree_pit'];
   const geometry = new BoxGeometry(), material = new MeshBasicMaterial();
-  const kinds = new Map([...cars, ...trees, 'contact'].map(id => [id, {
+  const kinds = new Map([...cars, ...trees, 'contact', 'driveway'].map(id => [id, {
     id, items: [], parts: [{ geometry, material }], cap: 100, maxDist: 500, radius: 3,
   }]));
   const assets = { kinds, modelSizes: {}, shared: { uNight: { value: 0 } } };
@@ -51,6 +51,9 @@ test('bare streets are clear and an occupied house parks in its driveway on a tw
   scatter.scatter(2);
   const spaces = cars.flatMap(id => kinds.get(id).items);
   assert.equal(spaces.length, 1);
+  const [drive] = kinds.get('driveway').items;
+  assert.ok(Math.abs(drive.z - 2.7 * drive.sz - lot.frontage.z) < 0.001,
+    'the driveway pavement meets the sidewalk');
   assert.ok(Math.abs(spaces[0].x) <= lot.w / 2 && spaces[0].z - 2.7 >= lot.frontage.z,
     'the whole driveway car fits behind the sidewalk');
   renderer.build();
