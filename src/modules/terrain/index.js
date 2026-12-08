@@ -12,6 +12,7 @@ import { loadLayerArrays, makeNoiseTexture, makeWaterNormalTexture } from './tex
 import { createTerrainMaterial } from './TerrainMaterial.js';
 import { TerrainChunks, pavementBaseHeight } from './TerrainChunks.js';
 import { Water } from './Water.js';
+import { loadEzTrees } from './EzTrees.js';
 import { Vegetation } from './Vegetation.js';
 import { clamp, smoothstep, lerp } from '../../shared/math.js';
 
@@ -28,6 +29,7 @@ export async function init(ctx) {
   // kick off asset loads first (they overlap with the CPU generation below)
   const texSize = q.textureSize >= 2048 ? 1024 : 512;
   const layersPromise = loadLayerArrays(texSize, engine.maxAnisotropy);
+  const treesPromise = loadEzTrees(ctx);
   const barkPromise = Promise.all([
     assets.loadPBR({ map: '/assets/shared/Bark012/color.jpg', normalMap: '/assets/shared/Bark012/normal.jpg', roughnessMap: '/assets/shared/Bark012/roughness.jpg' }),
     assets.loadPBR({ map: '/assets/shared/Bark014/color.jpg', normalMap: '/assets/shared/Bark014/normal.jpg', roughnessMap: '/assets/shared/Bark014/roughness.jpg' }),
@@ -161,7 +163,7 @@ export async function init(ctx) {
   };
   const isBlocked = (x, z) => { const r = world.roads && world.roads.api; return !!(r && r.isOnRoad && r.isOnRoad(x, z)); };
   const tD = performance.now();
-  const vegetation = new Vegetation({ renderer: engine.renderer, engine, heightmap: hm, seed: world.seed, quality: q, forestMask, groundInfo, groundTint, isBlocked, bark: { oak, fir }, half }).build();
+  const vegetation = new Vegetation({ renderer: engine.renderer, engine, heightmap: hm, seed: world.seed, quality: q, forestMask, groundInfo, groundTint, isBlocked, bark: { oak, fir }, half }).build(await treesPromise, ctx.config.treeStyle);
   scene.add(vegetation.group);
   // forest floor only under actual canopy: bake crown coverage into control2.r
   const canopy = vegetation.canopyCoverage(CONTROL_RES);

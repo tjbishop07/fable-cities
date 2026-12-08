@@ -26,6 +26,7 @@ import {
   makeGroundQuad, makeGrassTuft, makeRock, makeMailbox, makeWheelieBin, makeUtilityBox,
   makeAboard, makeGardenShed,
 } from './PropDressing.js';
+import { loadEzTrees } from '../terrain/EzTrees.js';
 import { makeCar } from './PropCar.js';
 
 const MODELS = '/assets/shared/models/';
@@ -222,6 +223,7 @@ export class PropAssets {
   }
 
   async load() {
+    const treesPromise = loadEzTrees(this.ctx);
     const q = this.engine.quality;
     const aniso = this.engine.maxAnisotropy;
 
@@ -500,7 +502,26 @@ export class PropAssets {
       ['tree_upright', 1, 41, 'leaves_b'], ['tree_upright_b', 1, 133, 'leaves'],
       ['tree_small', 2, 73, 'blossom'], ['tree_conifer', 3, 209, 'leaves_b'],
     ];
+    const ezTrees = await treesPromise;
+    if (ezTrees) {
+      for (const species of ['ash', 'pine']) {
+        const mat = foliage(ezTrees[species], 0xecf0e0);
+        this.nightLit(this.sway(this.mat('ez_' + species, mat), 'leaf', 0.055, 2.0));
+      }
+    }
     for (const [id, style, seed, leafMat] of TREES) {
+      if (this.ctx.config.treeStyle === 'off') continue;
+      if (ezTrees && style !== 2) {
+        const shape = style === 3 ? 'pine' : style === 1 ? 'ash' : 'spreadingAsh';
+        const leaf = style === 3 ? 'ez_pine' : 'ez_ash';
+        const height = style === 3 ? 7.4 : style === 1 ? 7.0 : 6.2;
+        const parts = (detail) => {
+          const { trunk, foliage } = ezTrees.geometry(shape, detail, height, style === 1 ? 0.72 : 1);
+          return P({ bark: trunk, [leaf]: foliage }, { tintMat: leaf });
+        };
+        K(id, parts(0), { lodParts: parts(1), lodDist: 62, maxDist: 430, cap: 380, tint: true, noAo: true });
+        continue;
+      }
       const remap = (geos) => {
         const o = {};
         for (const [k, g] of Object.entries(geos)) o[k === 'leaves' ? leafMat : k] = g;
