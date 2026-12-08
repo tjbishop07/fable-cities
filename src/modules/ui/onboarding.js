@@ -23,10 +23,15 @@ const isResidential = (type) => ZONE_BY_ID[type]?.demand === 'residential';
 function utilityStep(id, building, name) {
   const water = id === 'water';
   const hasSource = w => w.services.list.some(b => w.services.types[b.type]?.network === id);
+  const supplied = w => {
+    const lot = w.zones.lots.find(l => isResidential(l.type));
+    return !!lot && (w.services.api?.roadSupply(lot.roadSegmentId, id) || 0) > 0;
+  };
   return {
     id, icon: id, color: water ? '#4fc3f7' : '#ffd66b',
     title: water ? 'Bring water to your first homes' : 'Switch on the power',
     text: w => {
+      if (supplied(w)) return [water ? 'Fresh water is flowing to your homes.' : 'Your homes have electricity.'];
       if (hasSource(w)) return ['Join the road at your ', h('b', water ? 'water tower' : 'generator'),
         ' entrance to the street beside your first homes. Use ', h('b', 'Roads'), ' to close the gap.'];
       return ['Open ', h('b', 'Services'), ' and choose ', h('b', name), '. Place it on open land beside the street where you zoned homes.'];
@@ -38,10 +43,7 @@ function utilityStep(id, building, name) {
       if (hasSource(hud.world)) return hud.toolbar.catBtns.get('roads');
       return (hud.toolbar.openId === 'services' && hud.toolbar.itemBtns.get(building)) || hud.toolbar.catBtns.get('services');
     },
-    done: w => {
-      const lot = w.zones.lots.find(l => isResidential(l.type));
-      return !!lot && (w.services.api?.roadSupply(lot.roadSegmentId, id) || 0) > 0;
-    },
+    done: supplied,
     on: ['services:changed', 'roads:changed', 'zones:changed'],
   };
 }
@@ -210,11 +212,15 @@ export function createOnboarding(hud) {
     setTimeout(() => el.classList.remove('is-new'), 500);
   }
 
-  function check() {
+  function check(recheckEarlierSteps = false) {
     if (!state.active || state.finished || state.frozen) return;
     if (state.busy) return;
-    const missing = onboardingSteps.slice(0, Math.min(state.i, 4)).findIndex(step => !step.done(world));
-    if (missing >= 0) { state.i = missing; renderStep(); }
+    // Splitting a road changes its IDs immediately. Zoning reassigns lot frontages in its
+    // next update, before the HUD tick. Only then can an earlier hookup be reported lost.
+    if (recheckEarlierSteps) {
+      const missing = onboardingSteps.findIndex((step, i) => i < state.i && i < 4 && !step.done(world));
+      if (missing >= 0) { state.i = missing; renderStep(); }
+    }
     const s = onboardingSteps[state.i];
     if (s && s.done(world)) advance();
   }
@@ -236,7 +242,7 @@ export function createOnboarding(hud) {
     ringT += dt || 0;
     if (ringT < 0.12) return;
     ringT = 0;
-    check();
+    check(true);
     if (state.finished) return;
     const s = onboardingSteps[state.i];
     const t = s && s.target ? s.target(hud) : null;
