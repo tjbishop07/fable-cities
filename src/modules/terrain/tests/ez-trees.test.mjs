@@ -5,10 +5,16 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { Config } from '../../../core/Config.js';
 import { loadEzTrees } from '../EzTrees.js';
 
-test('the tree trial only fetches assets for the EZ-Tree mode', async () => {
-  for (const query of ['', '?trees=off', '?trees=classic', '?trees=unknown']) {
-    const config = new Config(query);
-    assert.equal(config.treeStyle, query === '?trees=off' ? 'off' : 'classic');
+test('EZ-Tree is the default from the menu and on direct map launches', () => {
+  for (const query of ['', '?demo=0&quality=low', '?demo=1', '?trees=ez', '?trees=unknown']) {
+    assert.equal(new Config(query).treeStyle, 'ez', query);
+  }
+});
+
+test('classic and off skip the EZ-Tree assets', async () => {
+  for (const style of ['classic', 'off']) {
+    const config = new Config('?trees=' + style);
+    assert.equal(config.treeStyle, style);
     assert.equal(await loadEzTrees({ config }), null);
   }
 });
@@ -22,7 +28,7 @@ test('shipped tree meshes load through GLTFLoader at park and forest scales', as
     },
     loadTexture: file,
   };
-  const trees = await loadEzTrees({ config: new Config('?trees=ez'), assets });
+  const trees = await loadEzTrees({ config: new Config(''), assets });
   for (const shape of ['ash', 'spreadingAsh', 'pine']) {
     const near = trees.geometry(shape, 0, 12);
     const far = trees.geometry(shape, 1, 12);

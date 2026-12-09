@@ -5,7 +5,7 @@
  *   ?time=14.5     starting hour of day (0-24)
  *   ?cam=city      camera preset (aerial | city | street | skyline | closeup or a demo-defined preset)
  *   ?quality=high  low | medium | high | ultra
- *   ?trees=ez       EZ-Tree preview (classic | ez | off)
+ *   ?trees=ez      tree style (ez by default | classic | off)
  *   ?ridge=alpine   Northern mountain preview (classic | alpine | flagstaff)
  *   ?paused=1      start with simulation paused
  *   ?focus=a,b     only load the listed modules (for isolated development)
@@ -28,7 +28,8 @@ export class Config {
     this.time = float(p.get('time'), 14.0);
     this.cam = p.get('cam') || 'city';
     this.quality = QUALITY[p.get('quality')] ? p.get('quality') : 'high';
-    this.treeStyle = ['ez', 'off'].includes(p.get('trees')) ? p.get('trees') : 'classic';
+    const trees = p.get('trees');
+    this.treeStyle = trees === 'classic' || trees === 'off' ? trees : 'ez';
     this.paused = p.get('paused') === '1';
     this.focus = p.get('focus') ? p.get('focus').split(',').map((s) => s.trim()).filter(Boolean) : null;
     this.weather = p.get('weather') || 'clear';
